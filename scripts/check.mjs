@@ -199,6 +199,8 @@ function validateCases(cases, hosts) {
     "parse-install-flags-star",
     "parse-install-flags-errors",
     "shared-target-deduplication-many-hosts",
+    "antigravity-shared-user-target",
+    "kilo-detect-and-legacy-fallback",
     "user-scope-install",
     "codex-user-scope-prefers-first-user-dir",
     "project-scope-install",

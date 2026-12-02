@@ -52,12 +52,12 @@
         ".agents/skills"
       ],
       "userSkillsDirs": [
-        "~/.gemini/antigravity/skills"
+        "~/.gemini/config/skills"
       ],
       "detect": [
         "~/.gemini/antigravity"
       ],
-      "status": "community"
+      "status": "verified"
     },
     {
       "id": "antigravity-cli",
@@ -66,12 +66,12 @@
         ".agents/skills"
       ],
       "userSkillsDirs": [
-        "~/.gemini/antigravity-cli/skills"
+        "~/.gemini/config/skills"
       ],
       "detect": [
         "~/.gemini/antigravity-cli"
       ],
-      "status": "community"
+      "status": "verified"
     },
     {
       "id": "antigravity2-0",
@@ -377,15 +377,17 @@
       "id": "droid",
       "displayName": "Droid",
       "projectSkillsDirs": [
+        ".agents/skills",
         ".factory/skills"
       ],
       "userSkillsDirs": [
-        "~/.factory/skills"
+        "~/.factory/skills",
+        "~/.agents/skills"
       ],
       "detect": [
         "~/.factory"
       ],
-      "status": "community"
+      "status": "documented"
     },
     {
       "id": "eve",
@@ -426,6 +428,20 @@
       ],
       "detect": [
         "~/.forge"
+      ],
+      "status": "community"
+    },
+    {
+      "id": "fx",
+      "displayName": "fx",
+      "projectSkillsDirs": [
+        ".agents/skills"
+      ],
+      "userSkillsDirs": [
+        "~/.agents/skills"
+      ],
+      "detect": [
+        "~/.fx"
       ],
       "status": "community"
     },
@@ -567,16 +583,24 @@
     {
       "id": "kilo",
       "displayName": "Kilo Code",
+      "aliases": [
+        "kilo-code"
+      ],
       "projectSkillsDirs": [
+        ".agents/skills",
+        ".kilo/skills",
         ".kilocode/skills"
       ],
       "userSkillsDirs": [
+        "~/.kilo/skills",
+        "~/.agents/skills",
         "~/.kilocode/skills"
       ],
       "detect": [
+        "~/.kilo",
         "~/.kilocode"
       ],
-      "status": "community"
+      "status": "documented"
     },
     {
       "id": "kimchi",
@@ -609,10 +633,11 @@
       ],
       "status": "community",
       "notes": [
-        "kimi-code-cli is an alias for the same Kimi Code CLI path family.",
+        "kimi-code and kimi-code-cli are aliases for the same Kimi Code CLI path family.",
         "Kimi Code reads ~/.agents/skills plus its data-root skills directory ($KIMI_CODE_HOME/skills, default ~/.kimi-code/skills); it does not read ~/.config/agents/skills, which is deliberately excluded because kitup prefers an already-existing scope dir on fresh installs and would silently install there on hosts where ~/.agents/skills does not exist yet."
       ],
       "aliases": [
+        "kimi-code",
         "kimi-code-cli"
       ]
     },
@@ -778,7 +803,9 @@
         "skills"
       ],
       "userSkillsDirs": [
-        "~/.openclaw/skills"
+        "~/.openclaw/skills",
+        "~/.clawdbot/skills",
+        "~/.moltbot/skills"
       ],
       "detect": [
         "~/.openclaw",
@@ -824,15 +851,17 @@
       "id": "pi",
       "displayName": "Pi",
       "projectSkillsDirs": [
+        ".agents/skills",
         ".pi/skills"
       ],
       "userSkillsDirs": [
+        "~/.agents/skills",
         "~/.pi/agent/skills"
       ],
       "detect": [
         "~/.pi/agent"
       ],
-      "status": "community"
+      "status": "documented"
     },
     {
       "id": "pochi",
@@ -981,6 +1010,20 @@
       ],
       "detect": [
         "~/.rovodev"
+      ],
+      "status": "community"
+    },
+    {
+      "id": "sarvam-code",
+      "displayName": "Sarvam Code",
+      "projectSkillsDirs": [
+        ".agents/skills"
+      ],
+      "userSkillsDirs": [
+        "~/.agents/skills"
+      ],
+      "detect": [
+        "~/.sarvam"
       ],
       "status": "community"
     },
