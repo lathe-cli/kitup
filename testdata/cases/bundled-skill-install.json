@@ -13,7 +13,7 @@
         "hostsFile": "spec/hosts.json"
       },
       "expected": {
-        "count": 78,
+        "count": 80,
         "hostIds": [
           "adal",
           "aider-desk",
@@ -44,6 +44,7 @@
           "eve",
           "firebender",
           "forgecode",
+          "fx",
           "gemini-cli",
           "github-copilot",
           "goose",
@@ -81,6 +82,7 @@
           "replit",
           "roo",
           "rovodev",
+          "sarvam-code",
           "tabnine-cli",
           "terramind",
           "tinycloud",
@@ -102,7 +104,8 @@
       "description": "Resolves legacy or ecosystem-compatible host aliases to canonical adapter ids.",
       "options": {
         "agents": [
-          "roo-code"
+          "roo-code",
+          "kilo-code"
         ]
       },
       "given": {
@@ -110,7 +113,8 @@
       },
       "expected": {
         "resolvedHostIds": [
-          "roo"
+          "roo",
+          "kilo"
         ]
       }
     },
@@ -135,9 +139,10 @@
     {
       "id": "kimi-alias-resolution",
       "operation": "resolve-hosts",
-      "description": "Resolves the kimi-code-cli alias to the canonical kimi-cli adapter id.",
+      "description": "Resolves Kimi Code ecosystem aliases to the canonical kimi-cli adapter id.",
       "options": {
         "agents": [
+          "kimi-code",
           "kimi-code-cli"
         ]
       },
@@ -310,14 +315,19 @@
           "cursor",
           "deepagents",
           "dexto",
+          "droid",
           "firebender",
+          "fx",
           "gemini-cli",
           "github-copilot",
+          "kilo",
           "kimi-cli",
           "loaf",
           "opencode",
+          "pi",
           "promptscript",
           "replit",
+          "sarvam-code",
           "universal",
           "warp",
           "zed"
@@ -342,14 +352,19 @@
                 "cursor",
                 "deepagents",
                 "dexto",
+                "droid",
                 "firebender",
+                "fx",
                 "gemini-cli",
                 "github-copilot",
+                "kilo",
                 "kimi-cli",
                 "loaf",
                 "opencode",
+                "pi",
                 "promptscript",
                 "replit",
+                "sarvam-code",
                 "universal",
                 "warp",
                 "zed"
@@ -365,6 +380,86 @@
         },
         "writeCountByTargetDir": {
           "$WORKSPACE/.agents/skills/basic": 1
+        }
+      }
+    },
+    {
+      "id": "antigravity-shared-user-target",
+      "operation": "install",
+      "description": "Installs once into ~/.gemini/config/skills when Antigravity IDE, CLI, and 2.0 are selected together.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "antigravity",
+          "antigravity-cli",
+          "antigravity2-0"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [],
+        "files": {}
+      },
+      "expected": {
+        "report": {
+          "installed": [
+            {
+              "hostIds": [
+                "antigravity",
+                "antigravity-cli",
+                "antigravity2-0"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.gemini/config/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "writeCountByTargetDir": {
+          "$HOME/.gemini/config/skills/basic": 1
+        }
+      }
+    },
+    {
+      "id": "kilo-detect-and-legacy-fallback",
+      "operation": "install",
+      "description": "Detects Kilo Code via ~/.kilo and installs into ~/.kilo/skills by default.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.kilo"
+        ],
+        "files": {}
+      },
+      "expected": {
+        "detectedHosts": [
+          "kilo"
+        ],
+        "report": {
+          "installed": [
+            {
+              "hostId": "kilo",
+              "skillName": "basic",
+              "targetDir": "$HOME/.kilo/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
         }
       }
     },
@@ -2239,7 +2334,7 @@
       "expected": {
         "selection": {
           "action": "install",
-          "selectedCount": 78,
+          "selectedCount": 80,
           "candidateHostIds": [],
           "detectedHostIds": [],
           "needsConfirmation": false,
@@ -2457,7 +2552,7 @@
         "selection": {
           "action": "select-agents",
           "selectedHostIds": [],
-          "candidateCount": 78,
+          "candidateCount": 80,
           "detectedHostIds": [],
           "needsConfirmation": true,
           "errors": []
