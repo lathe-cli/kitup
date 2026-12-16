@@ -138,7 +138,7 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 				renderStatusReport(promptOut, status)
 			}
 			if !parsed.Yes {
-				confirmed, err := confirmUninstall(in, promptOut, len(status.Installed))
+				confirmed, err := confirmUninstall(promptInput(cmd.Context(), in), promptOut, len(status.Installed))
 				if err != nil {
 					return err
 				}
@@ -189,6 +189,7 @@ func NewInstallCommand(opts Options) *cobra.Command {
 			if err := kitup.InstallFlagError(parsed.Errors); err != nil {
 				return err
 			}
+			in := input(cmd, opts)
 			report, err := kitup.RunBundledSkillInstall(kitup.InstallWorkflowOptions{
 				InstallOptions: kitup.InstallOptions{
 					BaseOptions: baseOptions(opts),
@@ -200,12 +201,12 @@ func NewInstallCommand(opts Options) *cobra.Command {
 				},
 				Yes:          parsed.Yes,
 				DryRun:       parsed.DryRun,
-				StdinTTY:     opts.StdinTTY,
+				StdinTTY:     isTTY(in, opts.StdinTTY),
 				CurrentAgent: opts.CurrentAgent,
 				DefaultScope: opts.DefaultScope,
 				ScopeSet:     parsed.ScopeSet,
 				PromptScope:  true,
-				In:           input(cmd, opts),
+				In:           promptInput(cmd.Context(), in),
 				Out:          output(cmd, opts),
 				Err:          errOutput(cmd, opts),
 			})
