@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub fn install_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
-    install_or_plan(options, true)
+    run_install(&prepare_install(options)?, true)
 }
 
 pub fn plan_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
-    install_or_plan(options, false)
+    run_install(&prepare_install(options)?, false)
 }
 
 pub fn update_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
@@ -82,9 +82,20 @@ pub fn status_bundled_skill(options: &StatusOptions) -> io::Result<StatusReport>
     Ok(report)
 }
 
-fn install_or_plan(options: &InstallOptions, write: bool) -> io::Result<InstallReport> {
+pub(crate) struct PreparedInstall {
+    bundle: NormalizedSkillBundle,
+    pub(crate) metadata: InstalledMetadata,
+    targets: Vec<TargetGroup>,
+    errors: Vec<Value>,
+    explicit: bool,
+    force: bool,
+}
+
+pub(crate) fn prepare_install(
+    options: &InstallOptions,
+) -> io::Result<Result<PreparedInstall, Value>> {
     if options.app_id.is_empty() {
-        return Ok(install_report(vec![json!({ "reason": "invalid-app-id" })]));
+        return Ok(Err(json!({ "reason": "invalid-app-id" })));
     }
     let (bundle, bundle_metadata) = match resolve_skill_bundle(&options.skill_bundle) {
         Ok(value) => value,
@@ -94,12 +105,12 @@ fn install_or_plan(options: &InstallOptions, write: bool) -> io::Result<InstallR
             } else {
                 "invalid-skill-bundle"
             };
-            return Ok(install_report(vec![json!({ "reason": reason })]));
+            return Ok(Err(json!({ "reason": reason })));
         }
     };
     let skill = validate_normalized_skill(&bundle);
     if !skill.valid {
-        return Ok(install_report(vec![json!({ "reason": skill.error_code })]));
+        return Ok(Err(json!({ "reason": skill.error_code })));
     }
     let skill_name = skill.skill_name.unwrap();
     let metadata = installed_metadata(
@@ -110,22 +121,43 @@ fn install_or_plan(options: &InstallOptions, write: bool) -> io::Result<InstallR
     );
     let (targets, errors, _) =
         resolve_install_targets(&options.base, &options.agents, options.scope, &skill_name)?;
-    let mut report = install_report(errors);
-    for target in targets {
-        let result = target_result(&target);
-        let state = read_metadata(&target.target_dir).for_owner(&options.app_id, &skill_name);
+    Ok(Ok(PreparedInstall {
+        bundle,
+        metadata,
+        targets,
+        errors,
+        explicit: bundle_metadata.explicit,
+        force: options.force,
+    }))
+}
+
+pub(crate) fn run_install(
+    prepared: &Result<PreparedInstall, Value>,
+    write: bool,
+) -> io::Result<InstallReport> {
+    let prepared = match prepared {
+        Ok(value) => value,
+        Err(error) => return Ok(install_report(vec![error.clone()])),
+    };
+    let metadata = &prepared.metadata;
+    let mut report = install_report(prepared.errors.clone());
+    for target in &prepared.targets {
+        let result = target_result(target);
+        let state =
+            read_metadata(&target.target_dir).for_owner(&metadata.app_id, &metadata.skill_name);
         if let MetadataState::Conflict(reason) = &state {
-            if !options.force {
+            if !prepared.force {
                 report.conflicts.push(with_reason(result, reason));
                 continue;
             }
         }
         match state {
             MetadataState::Managed(previous) if previous.hash == metadata.hash => {
-                let repaired = repair_skill_bundle_modes(&bundle, &target.target_dir, write)?;
-                if repaired || (bundle_metadata.explicit && *previous != metadata) {
+                let repaired =
+                    repair_skill_bundle_modes(&prepared.bundle, &target.target_dir, write)?;
+                if repaired || (prepared.explicit && previous.as_ref() != metadata) {
                     if write {
-                        write_metadata(&target.target_dir, &metadata)?;
+                        write_metadata(&target.target_dir, metadata)?;
                     }
                     report.updated.push(result);
                 } else {
@@ -135,7 +167,7 @@ fn install_or_plan(options: &InstallOptions, write: bool) -> io::Result<InstallR
             state => {
                 let replace = !matches!(state, MetadataState::Missing);
                 if write {
-                    write_managed_skill(&bundle, &target.target_dir, &metadata, replace)?;
+                    write_managed_skill(&prepared.bundle, &target.target_dir, metadata, replace)?;
                 }
                 if replace {
                     report.updated.push(result);

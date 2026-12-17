@@ -205,7 +205,11 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 	installOpts := opts.InstallOptions
 	installOpts.Agents = ExplicitAgents(result.Selection.SelectedHostIDs...)
 	installOpts.Scope = scope
-	plan, err := PlanBundledSkill(installOpts)
+	prepared, err := prepareInstall(installOpts)
+	if err != nil {
+		return InstallWorkflowReport{}, err
+	}
+	plan, err := prepared.run(false)
 	if err != nil {
 		return InstallWorkflowReport{}, err
 	}
@@ -232,7 +236,7 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 			return result, nil
 		}
 	}
-	result.Report, err = InstallBundledSkill(installOpts)
+	result.Report, err = prepared.run(true)
 	if err != nil {
 		return InstallWorkflowReport{}, err
 	}

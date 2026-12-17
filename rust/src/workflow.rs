@@ -2,7 +2,7 @@ use crate::hosts::{
     error_selection, host_ids, hosts_by_id, install_selection, load_host_spec,
     resolve_install_selection, scope_text,
 };
-use crate::install::{install_bundled_skill, plan_bundled_skill};
+use crate::install::{prepare_install, run_install};
 use crate::types::*;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -216,7 +216,8 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
     let mut install = options.install.clone();
     install.agents = AgentSelector::Explicit(workflow.selection.selected_host_ids.clone());
     install.scope = scope.unwrap();
-    workflow.plan = plan_bundled_skill(&install)?;
+    let prepared = prepare_install(&install)?;
+    workflow.plan = run_install(&prepared, false)?;
     workflow.report = workflow.plan.clone();
     let plan = &workflow.plan;
     if plan.installed.is_empty()
@@ -238,7 +239,7 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
         workflow.report = if workflow.canceled {
             InstallReport::default()
         } else {
-            install_bundled_skill(&install)?
+            run_install(&prepared, true)?
         };
     }
     Ok(workflow)

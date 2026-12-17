@@ -1,6 +1,7 @@
 package kitup
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -155,7 +157,10 @@ func readSkillBundle(bundle SkillBundle) (normalizedSkillBundle, error) {
 	case "fs":
 		files, err = readFSBundleFiles(bundle.fsys, bundle.root)
 	case "files":
-		files = bundle.files
+		files = slices.Clone(bundle.files)
+		for i := range files {
+			files[i].Contents = bytes.Clone(files[i].Contents)
+		}
 	case "github":
 		normalized, _, err := resolveGitHubBundle(bundle.github)
 		return normalized, err

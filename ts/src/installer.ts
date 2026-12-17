@@ -35,19 +35,16 @@ import {
 export async function installBundledSkill(
   options: InstallOptions,
 ): Promise<InstallReport> {
-  return installOrPlan(options, true);
+  return runInstall(await prepareInstall(options), true);
 }
 
 export async function planBundledSkill(
   options: InstallOptions,
 ): Promise<InstallReport> {
-  return installOrPlan(options, false);
+  return runInstall(await prepareInstall(options), false);
 }
 
-async function installOrPlan(
-  options: InstallOptions,
-  write: boolean,
-): Promise<InstallReport> {
+export async function prepareInstall(options: InstallOptions) {
   if (!options.appId) return emptyInstallReport([{ reason: "invalid-app-id" }]);
 
   const cwd = options.cwd ?? process.cwd();
@@ -77,33 +74,52 @@ async function installOrPlan(
     ...options,
     skillName: skill.skillName,
   });
-  const report = emptyInstallReport(errors);
-
   const expectedMetadata = installedMetadata(
     options.appId,
     skill.skillName,
     hash,
     bundleMetadata,
   );
+  return {
+    bundle,
+    targets,
+    errors,
+    expectedMetadata,
+    explicit: bundleMetadata.explicit,
+    force: options.force,
+  };
+}
+
+export async function runInstall(
+  prepared: Awaited<ReturnType<typeof prepareInstall>>,
+  write: boolean,
+): Promise<InstallReport> {
+  if ("installed" in prepared) return prepared;
+  const { bundle, targets, errors, expectedMetadata, explicit, force } =
+    prepared;
+  const report = emptyInstallReport(errors);
   for (const target of targets) {
     const result = targetResult(target);
     const { exists, value } = await readMetadata(target.targetDir);
     const conflict = exists
-      ? ownershipConflict(value, options.appId, skill.skillName)
+      ? ownershipConflict(
+          value,
+          expectedMetadata.appId,
+          expectedMetadata.skillName,
+        )
       : undefined;
-    if (conflict && !options.force) {
+    if (conflict && !force) {
       report.conflicts.push({ ...result, reason: conflict });
       continue;
     }
-    if (exists && !conflict && value!.hash === hash) {
+    if (exists && !conflict && value!.hash === expectedMetadata.hash) {
       const repaired = await repairSkillBundleModes(
         bundle,
         target.targetDir,
         write,
       );
       const metadataChanged =
-        bundleMetadata.explicit &&
-        !installedMetadataEqual(value!, expectedMetadata);
+        explicit && !installedMetadataEqual(value!, expectedMetadata);
       if (!repaired && !metadataChanged) {
         report.skipped.push({ ...result, reason: "unchanged" });
         continue;

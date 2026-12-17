@@ -132,7 +132,7 @@ export async function resolveSkillBundle(
       ? bundle.files
       : await readDirectoryBundleFiles(resolve(cwd, bundle.path));
   return {
-    bundle: normalizeSkillFiles(files),
+    bundle: normalizeSkillFiles(files, bundle.kind === "files"),
     metadata: { source: "bundled" },
   };
 }
@@ -261,7 +261,10 @@ async function readDirectoryBundleFiles(
   return files;
 }
 
-function normalizeSkillFiles(files: SkillFile[]): NormalizedSkillBundle {
+function normalizeSkillFiles(
+  files: SkillFile[],
+  copyBytes = false,
+): NormalizedSkillBundle {
   const byPath = new Map<string, BundleFile>();
   for (const file of files) {
     const normalizedPath = normalizeBundlePath(file.path);
@@ -274,7 +277,9 @@ function normalizeSkillFiles(files: SkillFile[]): NormalizedSkillBundle {
       bytes:
         typeof file.contents === "string"
           ? Buffer.from(file.contents)
-          : file.contents,
+          : copyBytes
+            ? Buffer.from(file.contents)
+            : file.contents,
       mode:
         file.mode === undefined
           ? normalizedPath.startsWith("scripts/")
