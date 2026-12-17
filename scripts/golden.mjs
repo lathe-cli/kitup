@@ -277,9 +277,11 @@ async function githubFixture(github, servers) {
     ]),
   ]);
   const server = createServer((request, response) => {
-    const payload = routes.get(
-      decodeURIComponent(new URL(request.url, "http://localhost").pathname),
+    const path = decodeURIComponent(
+      new URL(request.url, "http://localhost").pathname,
     );
+    const payload = routes.get(path);
+    routes.delete(path);
     response.writeHead(payload === undefined ? 404 : 200);
     response.end(payload ?? "not found");
   });

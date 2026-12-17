@@ -36,7 +36,7 @@ func ReadInstalledMetadata(targetDir string) (InstalledMetadata, bool, error) {
 	return meta, true, nil
 }
 
-func writeManagedSkill(bundle normalizedSkillBundle, targetDir, appID, skillName, hash string, bundleMeta bundleMetadata, replace bool) error {
+func writeManagedSkill(bundle normalizedSkillBundle, targetDir string, meta InstalledMetadata, replace bool) error {
 	tmp, err := makeStagingDir(targetDir)
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func writeManagedSkill(bundle normalizedSkillBundle, targetDir, appID, skillName
 	if err := copySkillBundle(bundle, tmp); err != nil {
 		return err
 	}
-	if err := writeMetadata(tmp, appID, skillName, hash, bundleMeta); err != nil {
+	if err := writeMetadata(tmp, meta); err != nil {
 		return err
 	}
 	backup := tmp + "-backup"
@@ -152,8 +152,7 @@ func repairSkillBundleModes(bundle normalizedSkillBundle, dest string, write boo
 	return repaired, nil
 }
 
-func writeMetadata(targetDir, appID, skillName, hash string, bundleMeta bundleMetadata) error {
-	meta := newInstalledMetadata(appID, skillName, hash, bundleMeta)
+func writeMetadata(targetDir string, meta InstalledMetadata) error {
 	data, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
 		return err

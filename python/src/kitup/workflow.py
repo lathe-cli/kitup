@@ -5,7 +5,7 @@ import sys
 from typing import Iterable
 
 from .hosts import detect_hosts, load_host_spec, resolve_hosts
-from .install import install_bundled_skill, plan_bundled_skill
+from .install import _prepare_install, _run_install
 from .types import (
     INSTALL_UX,
     InstallReport,
@@ -207,7 +207,8 @@ def run_bundled_skill_install_with_io(
     install_options = replace(
         options.install, scope=scope, agents=selection.selected_host_ids
     )
-    plan = plan_bundled_skill(install_options)
+    prepared = _prepare_install(install_options)
+    plan = _run_install(prepared, write=False)
     result.plan = result.report = plan
     if not (plan.installed or plan.updated or plan.conflicts or plan.errors):
         return result
@@ -222,7 +223,7 @@ def run_bundled_skill_install_with_io(
         result.report = InstallReport()
         result.canceled = True
         return result
-    result.report = install_bundled_skill(install_options)
+    result.report = _run_install(prepared, write=True)
     return result
 
 

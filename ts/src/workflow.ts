@@ -15,11 +15,7 @@ import type {
   TargetResult,
 } from "./types.js";
 import { loadHostSpec, resolveHosts, detectHosts } from "./hosts.js";
-import {
-  planBundledSkill,
-  installBundledSkill,
-  emptyInstallReport,
-} from "./installer.js";
+import { prepareInstall, runInstall, emptyInstallReport } from "./installer.js";
 
 export const installUxText = {
   skillUse: "skill",
@@ -242,7 +238,8 @@ export async function runBundledSkillInstall(
     scope: scope as Scope,
     agents: workflow.selection.selectedHostIds,
   };
-  const plan = await planBundledSkill(installOptions);
+  const prepared = await prepareInstall(installOptions);
+  const plan = await runInstall(prepared, false);
   workflow.plan = workflow.report = plan;
   if (
     plan.installed.length +
@@ -269,7 +266,7 @@ export async function runBundledSkillInstall(
     workflow.canceled = true;
     return workflow;
   }
-  workflow.report = await installBundledSkill(installOptions);
+  workflow.report = await runInstall(prepared, true);
   return workflow;
 }
 

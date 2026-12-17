@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 import stat
 import shutil
 import tempfile
@@ -55,11 +55,11 @@ def target_status(target: TargetGroup, reason: str) -> TargetStatus:
 
 
 def plan_bundled_skill(options: InstallOptions) -> InstallReport:
-    return install_or_plan(options, write=False)
+    return _run_install(_prepare_install(options), write=False)
 
 
 def install_bundled_skill(options: InstallOptions) -> InstallReport:
-    return install_or_plan(options, write=True)
+    return _run_install(_prepare_install(options), write=True)
 
 
 def update_bundled_skill(options: InstallOptions) -> InstallReport:
@@ -105,7 +105,17 @@ def write_managed_bundle(
         raise
 
 
-def install_or_plan(options: InstallOptions, *, write: bool) -> InstallReport:
+@dataclass(frozen=True)
+class _PreparedInstall:
+    files: list[BundleFile]
+    metadata: dict[str, object]
+    targets: list[TargetGroup]
+    errors: list[TargetError]
+    explicit: bool
+    force: bool
+
+
+def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallReport:
     if not options.app_id:
         return InstallReport(errors=[TargetError(reason="invalid-app-id")])
     try:
@@ -134,27 +144,43 @@ def install_or_plan(options: InstallOptions, *, write: bool) -> InstallReport:
     targets, errors = _resolve_install_targets_with_errors(
         options.base, options.agents, options.scope, info.skill_name
     )
-    report = InstallReport(errors=errors)
-    for target in targets:
+    return _PreparedInstall(
+        normalized.files,
+        desired,
+        targets,
+        errors,
+        bool(bundle_metadata.get("explicit")),
+        options.force,
+    )
+
+
+def _run_install(
+    prepared: _PreparedInstall | InstallReport, *, write: bool
+) -> InstallReport:
+    if isinstance(prepared, InstallReport):
+        return prepared
+    desired = prepared.metadata
+    report = InstallReport(errors=prepared.errors)
+    for target in prepared.targets:
         target_dir = Path(target.target_dir)
         metadata = read_install_metadata(target_dir)
         exists = target_dir.exists()
-        conflict = ownership_conflict(metadata, options.app_id, info.skill_name)
-        if exists and conflict and not options.force:
+        conflict = ownership_conflict(
+            metadata, str(desired["appId"]), target.skill_name
+        )
+        if exists and conflict and not prepared.force:
             report.conflicts.append(target_status(target, conflict))
             continue
-        if exists and not conflict and metadata.get("hash") == digest:
-            repaired = repair_bundle_modes(normalized.files, target_dir, write=write)
-            if not repaired and not (
-                bundle_metadata.get("explicit") and metadata != desired
-            ):
+        if exists and not conflict and metadata.get("hash") == desired["hash"]:
+            repaired = repair_bundle_modes(prepared.files, target_dir, write=write)
+            if not repaired and not (prepared.explicit and metadata != desired):
                 report.skipped.append(target_status(target, "unchanged"))
                 continue
             if write:
                 write_install_metadata(target_dir, desired)
         elif write:
             write_managed_bundle(
-                target_dir, files=normalized.files, metadata=desired, replace=exists
+                target_dir, files=prepared.files, metadata=desired, replace=exists
             )
         (report.updated if exists else report.installed).append(target_result(target))
     return report

@@ -69,8 +69,24 @@ func StatusBundledSkill(opts StatusOptions) (StatusReport, error) {
 }
 
 func installOrPlan(opts InstallOptions, write bool) (InstallReport, error) {
+	prepared, err := prepareInstall(opts)
+	if err != nil {
+		return InstallReport{}, err
+	}
+	return prepared.run(write)
+}
+
+type preparedInstall struct {
+	bundle          normalizedSkillBundle
+	metadata        InstalledMetadata
+	targets         []TargetGroup
+	errors          []map[string]any
+	explicit, force bool
+}
+
+func prepareInstall(opts InstallOptions) (preparedInstall, error) {
 	if opts.AppID == "" {
-		return emptyInstallReport([]map[string]any{{"reason": "invalid-app-id"}}), nil
+		return preparedInstall{errors: []map[string]any{{"reason": "invalid-app-id"}}}, nil
 	}
 	bundle, bundleMeta, err := resolveSkillBundle(opts.SkillBundle)
 	if err != nil {
@@ -78,40 +94,48 @@ func installOrPlan(opts InstallOptions, write bool) (InstallReport, error) {
 		if opts.SkillBundle.kind == "github" {
 			reason = "bundle-resolve-failed"
 		}
-		return emptyInstallReport([]map[string]any{{"reason": reason}}), nil
+		return preparedInstall{errors: []map[string]any{{"reason": reason}}}, nil
 	}
 	skill := validateNormalizedSkill(bundle)
 	if !skill.Valid {
-		return emptyInstallReport([]map[string]any{{"reason": skill.ErrorCode}}), nil
+		return preparedInstall{errors: []map[string]any{{"reason": skill.ErrorCode}}}, nil
 	}
 	hash := contentHash(bundle)
 	targets, errs, _, err := ResolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName)
 	if err != nil {
-		return InstallReport{}, err
+		return preparedInstall{}, err
 	}
-	report := emptyInstallReport(errs)
-	for _, target := range targets {
+	return preparedInstall{
+		bundle: bundle, metadata: newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta),
+		targets: targets, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force,
+	}, nil
+}
+
+func (p preparedInstall) run(write bool) (InstallReport, error) {
+	report := emptyInstallReport(p.errors)
+	for _, target := range p.targets {
+		var err error
 		result := targetResult(target)
-		meta, reason := inspectTarget(target.TargetDir, opts.AppID, skill.SkillName)
-		if reason != "" && reason != "missing" && !opts.Force {
+		meta, reason := inspectTarget(target.TargetDir, p.metadata.AppID, p.metadata.SkillName)
+		if reason != "" && reason != "missing" && !p.force {
 			report.Conflicts = append(report.Conflicts, withReason(result, reason))
 			continue
 		}
-		if reason == "" && meta.Hash == hash {
-			repaired, repairErr := repairSkillBundleModes(bundle, target.TargetDir, write)
+		if reason == "" && meta.Hash == p.metadata.Hash {
+			repaired, repairErr := repairSkillBundleModes(p.bundle, target.TargetDir, write)
 			if repairErr != nil {
 				return report, repairErr
 			}
-			metadataChanged := bundleMeta.Explicit && !installedMetadataEqual(meta, newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta))
+			metadataChanged := p.explicit && !installedMetadataEqual(meta, p.metadata)
 			if !repaired && !metadataChanged {
 				report.Skipped = append(report.Skipped, withReason(result, "unchanged"))
 				continue
 			}
 			if write {
-				err = writeMetadata(target.TargetDir, opts.AppID, skill.SkillName, hash, bundleMeta)
+				err = writeMetadata(target.TargetDir, p.metadata)
 			}
 		} else if write {
-			err = writeManagedSkill(bundle, target.TargetDir, opts.AppID, skill.SkillName, hash, bundleMeta, reason != "missing")
+			err = writeManagedSkill(p.bundle, target.TargetDir, p.metadata, reason != "missing")
 		}
 		if err != nil {
 			return report, err
