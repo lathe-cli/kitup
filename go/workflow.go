@@ -218,14 +218,14 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		return result, nil
 	}
 	if opts.DryRun {
-		renderInstallSummary(out, plan)
+		renderInstallSummary(out, plan, prepared)
 		return result, nil
 	}
 	if len(plan.Conflicts)+len(plan.Errors) > 0 {
 		result.Report.Installed, result.Report.Updated = []TargetResult{}, []TargetResult{}
 		return result, nil
 	}
-	renderInstallSummary(out, plan)
+	renderInstallSummary(out, plan, prepared)
 	if result.Selection.NeedsConfirmation {
 		confirmed, err := promptConfirmation(reader, out)
 		if err != nil {
@@ -367,12 +367,33 @@ func readPromptLine(reader *bufio.Reader) (string, error) {
 	return strings.TrimRight(line, "\r\n"), nil
 }
 
-func renderInstallSummary(out io.Writer, report InstallReport) {
+func renderInstallSummary(out io.Writer, report InstallReport, prepared preparedInstall) {
+	if source := prepared.githubSource; source != "" {
+		fmt.Fprintln(out, "Source:", summaryText(source))
+	}
+	version, revision := prepared.metadata.CLIVersion, prepared.metadata.CLIRevision
+	if version != "" && revision != "" {
+		version += " (" + revision + ")"
+	} else if version == "" {
+		version = revision
+	}
+	if version != "" {
+		fmt.Fprintln(out, "CLI:", summaryText(version))
+	}
 	for _, item := range append(append([]TargetResult{}, report.Installed...), report.Updated...) {
 		for _, host := range summaryHosts(item) {
 			fmt.Fprintf(out, "  - %s -> %s (%s)\n", item.SkillName, item.TargetDir, host)
 		}
 	}
+}
+
+func summaryText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || r >= 127 && r <= 159 || r == 0x2028 || r == 0x2029 {
+			return ' '
+		}
+		return r
+	}, value)
 }
 
 func summaryHosts(item TargetResult) []string {

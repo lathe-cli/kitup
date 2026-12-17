@@ -178,6 +178,7 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 
 func NewInstallCommand(opts Options) *cobra.Command {
 	flags := kitup.InstallFlagValues{}
+	var jsonOutput bool
 
 	cmd := &cobra.Command{
 		Use:          kitup.InstallUX.InstallUse,
@@ -190,6 +191,10 @@ func NewInstallCommand(opts Options) *cobra.Command {
 				return err
 			}
 			in := input(cmd, opts)
+			promptOut := output(cmd, opts)
+			if jsonOutput {
+				promptOut = errOutput(cmd, opts)
+			}
 			report, err := kitup.RunBundledSkillInstall(kitup.InstallWorkflowOptions{
 				InstallOptions: kitup.InstallOptions{
 					BaseOptions: baseOptions(opts),
@@ -207,11 +212,16 @@ func NewInstallCommand(opts Options) *cobra.Command {
 				ScopeSet:     parsed.ScopeSet,
 				PromptScope:  true,
 				In:           promptInput(cmd.Context(), in),
-				Out:          output(cmd, opts),
+				Out:          promptOut,
 				Err:          errOutput(cmd, opts),
 			})
 			if err != nil {
 				return err
+			}
+			if jsonOutput {
+				if err := writeJSON(output(cmd, opts), report); err != nil {
+					return err
+				}
 			}
 			return kitup.InstallWorkflowError(report)
 		},
@@ -220,6 +230,7 @@ func NewInstallCommand(opts Options) *cobra.Command {
 	cmd.Flags().StringArrayVar(&flags.Agents, "agent", nil, kitup.InstallUX.AgentFlag)
 	cmd.Flags().BoolVar(&flags.DryRun, "dry-run", false, kitup.InstallUX.DryRunFlag)
 	cmd.Flags().BoolVarP(&flags.Yes, "yes", "y", false, kitup.InstallUX.YesFlag)
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Write a structured JSON report")
 	cmd.Flags().BoolVar(&flags.Force, "force", false, kitup.InstallUX.ForceFlag)
 	return cmd
 }

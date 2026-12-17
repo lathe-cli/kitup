@@ -2,7 +2,7 @@ use crate::hosts::{
     error_selection, host_ids, hosts_by_id, install_selection, load_host_spec,
     resolve_install_selection, scope_text,
 };
-use crate::install::{prepare_install, run_install};
+use crate::install::{prepare_install, run_install, PreparedInstall};
 use crate::types::*;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -228,12 +228,12 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
         return Ok(workflow);
     }
     if options.dry_run {
-        render_install_summary(output, plan)?;
+        render_install_summary(output, plan, prepared.as_ref().ok())?;
     } else if !plan.conflicts.is_empty() || !plan.errors.is_empty() {
         workflow.report.installed.clear();
         workflow.report.updated.clear();
     } else {
-        render_install_summary(output, plan)?;
+        render_install_summary(output, plan, prepared.as_ref().ok())?;
         workflow.canceled =
             workflow.selection.needs_confirmation && !prompt_confirmation(input, output)?;
         workflow.report = if workflow.canceled {
@@ -386,7 +386,39 @@ fn read_prompt_line<R: BufRead>(input: &mut R) -> io::Result<String> {
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
-fn render_install_summary<W: Write>(output: &mut W, report: &InstallReport) -> io::Result<()> {
+fn summary_text(value: &str) -> String {
+    value.replace(
+        |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'),
+        " ",
+    )
+}
+
+fn render_install_summary<W: Write>(
+    output: &mut W,
+    report: &InstallReport,
+    prepared: Option<&PreparedInstall>,
+) -> io::Result<()> {
+    if let Some(prepared) = prepared {
+        if let Some(source) = &prepared.github_source {
+            writeln!(output, "Source: {}", summary_text(source))?;
+        }
+        let metadata = &prepared.metadata;
+        match (
+            metadata.cli_version.as_deref(),
+            metadata.cli_revision.as_deref(),
+        ) {
+            (Some(version), Some(revision)) => writeln!(
+                output,
+                "CLI: {} ({})",
+                summary_text(version),
+                summary_text(revision)
+            )?,
+            (Some(value), None) | (None, Some(value)) => {
+                writeln!(output, "CLI: {}", summary_text(value))?
+            }
+            _ => {}
+        }
+    }
     for item in report.installed.iter().chain(&report.updated) {
         for host in summary_hosts(item) {
             writeln!(

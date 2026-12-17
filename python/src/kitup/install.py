@@ -9,6 +9,7 @@ from pathlib import Path
 from ._metadata import (
     _installed_metadata,
     _installed_metadata_dict,
+    _metadata_text,
     ownership_conflict,
     read_install_metadata,
     write_install_metadata,
@@ -113,6 +114,7 @@ class _PreparedInstall:
     errors: list[TargetError]
     explicit: bool
     force: bool
+    github_source: str | None
 
 
 def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallReport:
@@ -151,6 +153,7 @@ def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallRepor
         errors,
         bool(bundle_metadata.get("explicit")),
         options.force,
+        _metadata_text(bundle_metadata, "github_source"),
     )
 
 

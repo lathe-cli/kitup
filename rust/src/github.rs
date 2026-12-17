@@ -80,6 +80,8 @@ pub(crate) fn resolve_github_bundle(
             "github bundle path not found",
         ));
     }
+    let source_id = format!("github:{}/{}/{}", options.owner, options.repo, root);
+    let github_source = format!("{source_id}@{} ({resolved_commit})", options.ref_name);
     let provenance = [
         ("owner", options.owner.clone()),
         ("repo", options.repo.clone()),
@@ -94,10 +96,8 @@ pub(crate) fn resolve_github_bundle(
         normalize_skill_files(files)?,
         BundleMetadata {
             source: "github".to_string(),
-            source_id: Some(format!(
-                "github:{}/{}/{}",
-                options.owner, options.repo, root
-            )),
+            source_id: Some(source_id),
+            github_source: Some(github_source),
             version: Some(options.ref_name.clone()),
             provenance,
             ..BundleMetadata::default()

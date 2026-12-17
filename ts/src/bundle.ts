@@ -25,6 +25,7 @@ export interface ResolvedBundleMetadata extends Omit<
   InstalledMetadata,
   "schemaVersion" | "appId" | "skillName" | "hash"
 > {
+  githubSource?: string;
   explicit?: boolean;
 }
 
@@ -185,12 +186,14 @@ async function resolveGitHubBundle(options: GitHubBundleOptions): Promise<{
     });
   }
   if (files.length === 0) throw new Error("github bundle path not found");
+  const sourceId = `github:${options.owner}/${options.repo}/${root}`;
   const bundle = normalizeSkillFiles(files);
   return {
     bundle,
     metadata: {
       source: "github",
-      sourceId: `github:${options.owner}/${options.repo}/${root}`,
+      sourceId,
+      githubSource: `${sourceId}@${options.ref} (${resolvedCommit})`,
       version: options.ref,
       provenance: {
         owner: options.owner,

@@ -38,13 +38,14 @@ func WithBundleMetadata(bundle SkillBundle, meta BundledSkillMetadata) SkillBund
 }
 
 type bundleMetadata struct {
-	Source      string
-	SourceID    string
-	Version     string
-	CLIVersion  string
-	CLIRevision string
-	Provenance  map[string]string
-	Explicit    bool
+	GitHubSource string
+	Source       string
+	SourceID     string
+	Version      string
+	CLIVersion   string
+	CLIRevision  string
+	Provenance   map[string]string
+	Explicit     bool
 }
 
 type normalizedSkillBundle struct {
