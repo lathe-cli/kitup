@@ -13,7 +13,7 @@
         "hostsFile": "spec/hosts.json"
       },
       "expected": {
-        "count": 80,
+        "count": 81,
         "hostIds": [
           "adal",
           "aider-desk",
@@ -91,6 +91,7 @@
           "universal",
           "warp",
           "windsurf",
+          "wp-studio",
           "zed",
           "zcode",
           "zencoder",
@@ -320,6 +321,7 @@
           "fx",
           "gemini-cli",
           "github-copilot",
+          "goose",
           "kilo",
           "kimi-cli",
           "loaf",
@@ -330,6 +332,7 @@
           "sarvam-code",
           "universal",
           "warp",
+          "wp-studio",
           "zed"
         ],
         "home": "$HOME",
@@ -357,6 +360,7 @@
                 "fx",
                 "gemini-cli",
                 "github-copilot",
+                "goose",
                 "kilo",
                 "kimi-cli",
                 "loaf",
@@ -367,6 +371,7 @@
                 "sarvam-code",
                 "universal",
                 "warp",
+                "wp-studio",
                 "zed"
               ],
               "skillName": "basic",
@@ -380,7 +385,10 @@
         },
         "writeCountByTargetDir": {
           "$WORKSPACE/.agents/skills/basic": 1
-        }
+        },
+        "filesAbsent": [
+          "$WORKSPACE/.goose/skills/basic"
+        ]
       }
     },
     {
@@ -707,7 +715,8 @@
         "skillName": "basic",
         "scope": "user",
         "agents": [
-          "codex"
+          "codex",
+          "goose"
         ],
         "home": "$HOME",
         "cwd": "$WORKSPACE"
@@ -716,7 +725,15 @@
         "dirs": [
           "$HOME/.agents/skills"
         ],
-        "files": {},
+        "files": {
+          "$HOME/.config/goose/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:abc"
+          }
+        },
         "copySkillBundleTo": "$HOME/.codex/skills/basic",
         "metadata": {
           "path": "$HOME/.codex/skills/basic/.kitup.json",
@@ -737,6 +754,13 @@
             ],
             "skillName": "basic",
             "targetDir": "$HOME/.codex/skills/basic"
+          },
+          {
+            "hostIds": [
+              "goose"
+            ],
+            "skillName": "basic",
+            "targetDir": "$HOME/.config/goose/skills/basic"
           }
         ]
       }
@@ -1011,7 +1035,8 @@
         "scope": "user",
         "agents": [
           "codex",
-          "claude-code"
+          "claude-code",
+          "wp-studio"
         ],
         "home": "$HOME",
         "cwd": "$WORKSPACE"
@@ -1035,6 +1060,11 @@
               "hostId": "claude-code",
               "skillName": "basic",
               "targetDir": "$HOME/.claude/skills/basic"
+            },
+            {
+              "hostId": "wp-studio",
+              "skillName": "basic",
+              "targetDir": "$HOME/.studio/skills/basic"
             }
           ],
           "updated": [],
@@ -1131,13 +1161,16 @@
       },
       "given": {
         "dirs": [
-          "$HOME/.kimi"
+          "$HOME/.kimi",
+          "$HOME/.gemini/antigravity-ide"
         ],
         "files": {}
       },
       "expected": {
         "detectedHosts": [
-          "kimi-cli"
+          "kimi-cli",
+          "antigravity",
+          "gemini-cli"
         ],
         "report": {
           "installed": [
@@ -1145,6 +1178,16 @@
               "hostId": "kimi-cli",
               "skillName": "basic",
               "targetDir": "$HOME/.agents/skills/basic"
+            },
+            {
+              "hostId": "antigravity",
+              "skillName": "basic",
+              "targetDir": "$HOME/.gemini/config/skills/basic"
+            },
+            {
+              "hostId": "gemini-cli",
+              "skillName": "basic",
+              "targetDir": "$HOME/.gemini/skills/basic"
             }
           ],
           "updated": [],
@@ -1171,7 +1214,8 @@
           "$HOME/.agents",
           "$HOME/.agents/skills",
           "$HOME/.config/agents",
-          "$WORKSPACE/data/skills"
+          "$WORKSPACE/data/skills",
+          "$HOME/.studio/skills"
         ],
         "files": {}
       },
@@ -1229,14 +1273,16 @@
         "agents": [
           "codex",
           "warp",
-          "gemini-cli"
+          "gemini-cli",
+          "goose"
         ],
         "home": "$HOME",
         "cwd": "$WORKSPACE"
       },
       "given": {
         "dirs": [
-          "$HOME/.agents/skills"
+          "$HOME/.agents/skills",
+          "$HOME/.config/goose/skills"
         ],
         "files": {}
       },
@@ -1247,7 +1293,8 @@
               "hostIds": [
                 "codex",
                 "warp",
-                "gemini-cli"
+                "gemini-cli",
+                "goose"
               ],
               "skillName": "basic",
               "targetDir": "$HOME/.agents/skills/basic"
@@ -1260,7 +1307,10 @@
         },
         "writeCountByTargetDir": {
           "$HOME/.agents/skills/basic": 1
-        }
+        },
+        "filesAbsent": [
+          "$HOME/.config/goose/skills/basic"
+        ]
       }
     },
     {
@@ -2334,7 +2384,7 @@
       "expected": {
         "selection": {
           "action": "install",
-          "selectedCount": 80,
+          "selectedCount": 81,
           "candidateHostIds": [],
           "detectedHostIds": [],
           "needsConfirmation": false,
@@ -2552,7 +2602,7 @@
         "selection": {
           "action": "select-agents",
           "selectedHostIds": [],
-          "candidateCount": 80,
+          "candidateCount": 81,
           "detectedHostIds": [],
           "needsConfirmation": true,
           "errors": []
@@ -2607,7 +2657,9 @@
           "$HOME/.codex",
           "$HOME/.claude"
         ],
-        "files": {}
+        "files": {
+          "$HOME/.gemini/config/config.json": "{}"
+        }
       },
       "expected": {
         "selection": {
@@ -2615,11 +2667,15 @@
           "selectedHostIds": [],
           "candidateHostIds": [
             "codex",
-            "claude-code"
+            "claude-code",
+            "antigravity",
+            "gemini-cli"
           ],
           "detectedHostIds": [
             "codex",
-            "claude-code"
+            "claude-code",
+            "antigravity",
+            "gemini-cli"
           ],
           "needsConfirmation": true,
           "errors": []
