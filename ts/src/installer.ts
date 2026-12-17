@@ -85,6 +85,7 @@ export async function prepareInstall(options: InstallOptions) {
     targets,
     errors,
     expectedMetadata,
+    githubSource: bundleMetadata.githubSource,
     explicit: bundleMetadata.explicit,
     force: options.force,
   };

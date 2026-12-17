@@ -5,7 +5,7 @@ import sys
 from typing import Iterable
 
 from .hosts import detect_hosts, load_host_spec, resolve_hosts
-from .install import _prepare_install, _run_install
+from .install import _PreparedInstall, _prepare_install, _run_install
 from .types import (
     INSTALL_UX,
     InstallReport,
@@ -213,12 +213,12 @@ def run_bundled_skill_install_with_io(
     if not (plan.installed or plan.updated or plan.conflicts or plan.errors):
         return result
     if options.dry_run:
-        _render_install_summary(writer, plan)
+        _render_install_summary(writer, plan, prepared)
         return result
     if plan.conflicts or plan.errors:
         result.report = replace(plan, installed=[], updated=[])
         return result
-    _render_install_summary(writer, plan)
+    _render_install_summary(writer, plan, prepared)
     if selection.needs_confirmation and not _prompt_confirmation(reader, writer):
         result.report = InstallReport()
         result.canceled = True
@@ -331,7 +331,24 @@ def _prompt_confirmation(reader: "_LineReader", output: object) -> bool:
     return line in {"y", "yes"}
 
 
-def _render_install_summary(output: object, report: InstallReport) -> None:
+def _summary_text(value: str) -> str:
+    return "".join(
+        " " if ord(ch) < 32 or 127 <= ord(ch) <= 159 or ch in "\u2028\u2029" else ch
+        for ch in value
+    )
+
+
+def _render_install_summary(
+    output: object, report: InstallReport, prepared: _PreparedInstall | InstallReport
+) -> None:
+    if isinstance(prepared, _PreparedInstall):
+        if prepared.github_source:
+            _write_line(output, f"Source: {_summary_text(prepared.github_source)}")
+        version = prepared.metadata.get("cliVersion")
+        revision = prepared.metadata.get("cliRevision")
+        cli = f"{version} ({revision})" if version and revision else version or revision
+        if cli:
+            _write_line(output, f"CLI: {_summary_text(str(cli))}")
     for item in [*report.installed, *report.updated]:
         for host_id in _summary_hosts(item):
             _write_line(

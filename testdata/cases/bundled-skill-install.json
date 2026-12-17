@@ -3238,6 +3238,14 @@
           "path": "skills/github-basic",
           "ref": "main"
         },
+        "bundleMetadata": {
+          "sourceId": "custom-label",
+          "cliVersion": "1.2.3",
+          "cliRevision": "abc123",
+          "provenance": {
+            "resolvedCommit": "custom-value"
+          }
+        },
         "scope": "user",
         "agents": [
           "codex"
@@ -3264,6 +3272,10 @@
         }
       },
       "expected": {
+        "outputContains": [
+          "Source: github:acme/mycli-skills/skills/github-basic@main (abc123)",
+          "CLI: 1.2.3 (abc123)"
+        ],
         "workflow": {
           "canceled": false,
           "dryRun": true

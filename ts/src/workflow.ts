@@ -250,14 +250,14 @@ export async function runBundledSkillInstall(
   )
     return workflow;
   if (options.dryRun) {
-    renderInstallSummary(output, plan);
+    renderInstallSummary(output, plan, prepared);
     return workflow;
   }
   if (plan.conflicts.length + plan.errors.length > 0) {
     workflow.report = { ...plan, installed: [], updated: [] };
     return workflow;
   }
-  renderInstallSummary(output, plan);
+  renderInstallSummary(output, plan, prepared);
   if (
     workflow.selection.needsConfirmation &&
     !(await promptConfirmation(reader, output))
@@ -439,12 +439,27 @@ async function promptConfirmation(
 function renderInstallSummary(
   output: { write(chunk: string): unknown },
   report: InstallReport,
+  prepared: Awaited<ReturnType<typeof prepareInstall>>,
 ) {
+  if ("expectedMetadata" in prepared) {
+    const { cliVersion, cliRevision } = prepared.expectedMetadata;
+    const cli =
+      cliVersion && cliRevision
+        ? `${cliVersion} (${cliRevision})`
+        : cliVersion || cliRevision;
+    if (prepared.githubSource)
+      writeLine(output, `Source: ${summaryText(prepared.githubSource)}`);
+    if (cli) writeLine(output, `CLI: ${summaryText(cli)}`);
+  }
   for (const item of [...report.installed, ...report.updated]) {
     for (const host of summaryHosts(item)) {
       writeLine(output, `  - ${item.skillName} -> ${item.targetDir} (${host})`);
     }
   }
+}
+
+function summaryText(value: string) {
+  return value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
 }
 
 function summaryHosts(item: TargetResult) {

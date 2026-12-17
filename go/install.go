@@ -77,6 +77,7 @@ func installOrPlan(opts InstallOptions, write bool) (InstallReport, error) {
 }
 
 type preparedInstall struct {
+	githubSource    string
 	bundle          normalizedSkillBundle
 	metadata        InstalledMetadata
 	targets         []TargetGroup
@@ -106,7 +107,8 @@ func prepareInstall(opts InstallOptions) (preparedInstall, error) {
 		return preparedInstall{}, err
 	}
 	return preparedInstall{
-		bundle: bundle, metadata: newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta),
+		githubSource: bundleMeta.GitHubSource,
+		bundle:       bundle, metadata: newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta),
 		targets: targets, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force,
 	}, nil
 }

@@ -83,6 +83,7 @@ pub fn status_bundled_skill(options: &StatusOptions) -> io::Result<StatusReport>
 }
 
 pub(crate) struct PreparedInstall {
+    pub(crate) github_source: Option<String>,
     bundle: NormalizedSkillBundle,
     pub(crate) metadata: InstalledMetadata,
     targets: Vec<TargetGroup>,
@@ -122,6 +123,7 @@ pub(crate) fn prepare_install(
     let (targets, errors, _) =
         resolve_install_targets(&options.base, &options.agents, options.scope, &skill_name)?;
     Ok(Ok(PreparedInstall {
+        github_source: bundle_metadata.github_source,
         bundle,
         metadata,
         targets,

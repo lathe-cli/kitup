@@ -66,9 +66,11 @@ def fetch_github_directory_with_metadata(
     if not files:
         raise KitupError("github bundle path not found")
 
+    source_id = f"github:{options.owner}/{options.repo}/{root}"
     return files, {
         "source": "github",
-        "source_id": f"github:{options.owner}/{options.repo}/{root}",
+        "source_id": source_id,
+        "github_source": f"{source_id}@{options.ref} ({resolved_commit})",
         "version": options.ref,
         "provenance": {
             "owner": options.owner,

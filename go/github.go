@@ -67,10 +67,12 @@ func resolveGitHubBundle(opts GitHubBundleOptions) (normalizedSkillBundle, bundl
 	if err != nil {
 		return normalizedSkillBundle{}, bundleMetadata{}, err
 	}
+	sourceID := "github:" + opts.Owner + "/" + opts.Repo + "/" + root
 	return bundle, bundleMetadata{
-		Source:   "github",
-		SourceID: "github:" + opts.Owner + "/" + opts.Repo + "/" + root,
-		Version:  opts.Ref,
+		GitHubSource: sourceID + "@" + opts.Ref + " (" + commit.Sha + ")",
+		Source:       "github",
+		SourceID:     sourceID,
+		Version:      opts.Ref,
 		Provenance: map[string]string{
 			"owner":          opts.Owner,
 			"repo":           opts.Repo,

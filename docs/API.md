@@ -169,6 +169,8 @@ Optional Cobra adapter module: `github.com/lathe-cli/kitup/go-cobra`
 - `NewStatusCommand(opts)`
 - `NewUninstallCommand(opts)`
 
+Use `skill install --json` to write the full `InstallWorkflowReport` to stdout. Prompts and the human-readable summary go to stderr. Check `dryRun` and `canceled` before treating planned changes as completed writes.
+
 Set `Options.SkillName` when mounting the lifecycle commands. Both commands accept `--scope` and repeatable `--agent`; status also accepts `--json`, while uninstall accepts `--json` and `--yes`. A non-TTY uninstall without `--yes` fails before mutation. In TTY mode, uninstall renders the owned targets and confirms before calling the core API. JSON output keeps prompts off stdout.
 
 ## Rust
@@ -452,6 +454,8 @@ The lower-level selection resolver remains available for custom shells. It retur
 - `error`: do not write
 
 Non-TTY without explicit agents and without `yes` returns `agent-selection-required`. `yes` with zero detected hosts returns `no-detected-hosts`; it does not mean all hosts.
+
+Install summaries show the GitHub repository path, requested ref, and resolved commit for GitHub bundles. They also show the CLI version and revision when provided.
 
 In TTY mode, zero detected hosts prompts from all supported hosts. One detected host is auto-selected but still goes through summary confirmation. Multiple detected hosts prompt from the detected host candidates without defaulting to all; an empty selection cancels instead of writing.
 

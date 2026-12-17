@@ -58,6 +58,7 @@ pub(crate) type NormalizedSkillBundle = BTreeMap<String, BundleFile>;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BundleMetadata {
+    pub(crate) github_source: Option<String>,
     pub(crate) source: String,
     pub(crate) source_id: Option<String>,
     pub(crate) version: Option<String>,

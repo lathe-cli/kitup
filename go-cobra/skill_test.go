@@ -31,6 +31,25 @@ func TestSkillCommandInstallsWithCoreFlags(t *testing.T) {
 	}
 }
 
+func TestInstallJSONSeparatesConfirmationFromReport(t *testing.T) {
+	var out, prompts bytes.Buffer
+	cmd := NewSkillCommand(Options{
+		AppID: "example-cli", Bundle: basicBundle(), Home: t.TempDir(),
+		StdinTTY: true, In: strings.NewReader("n\n"), Out: &out, Err: &prompts,
+	})
+	cmd.SetArgs([]string{"install", "--agent", "codex", "--scope", "user", "--json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var result kitup.InstallWorkflowReport
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Canceled || len(result.Plan.Installed) != 1 || len(result.Report.Installed) != 0 || !strings.Contains(prompts.String(), "basic") {
+		t.Fatalf("report %s, prompts %q", out.String(), prompts.String())
+	}
+}
+
 func TestInstallCommandPromptsForScopeBeforeInstall(t *testing.T) {
 	home := t.TempDir()
 	workspace := t.TempDir()
