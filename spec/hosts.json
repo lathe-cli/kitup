@@ -55,7 +55,9 @@
         "~/.gemini/config/skills"
       ],
       "detect": [
-        "~/.gemini/antigravity"
+        "~/.gemini/antigravity",
+        "~/.gemini/antigravity-ide",
+        "~/.gemini/config/config.json"
       ],
       "status": "verified"
     },
@@ -485,15 +487,17 @@
       "id": "goose",
       "displayName": "Goose",
       "projectSkillsDirs": [
+        ".agents/skills",
         ".goose/skills"
       ],
       "userSkillsDirs": [
+        "~/.agents/skills",
         "~/.config/goose/skills"
       ],
       "detect": [
         "~/.config/goose"
       ],
-      "status": "community"
+      "status": "documented"
     },
     {
       "id": "grok",
@@ -1157,6 +1161,18 @@
         "~/.codeium/windsurf"
       ],
       "status": "community"
+    },
+    {
+      "id": "wp-studio",
+      "displayName": "WordPress Studio",
+      "projectSkillsDirs": [
+        ".agents/skills"
+      ],
+      "userSkillsDirs": [
+        "~/.studio/skills"
+      ],
+      "detect": [],
+      "status": "documented"
     },
     {
       "id": "zed",
