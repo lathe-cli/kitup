@@ -131,16 +131,23 @@ func directDirectories(base, dir string) bool {
 }
 
 func (p preparedInstall) isDirectCopy(base, target, hash string) bool {
-	info, err := os.Lstat(filepath.Join(target, ".kitup.json"))
+	metadata := filepath.Join(target, ".kitup.json")
+	info, err := os.Lstat(metadata)
 	if err != nil || !info.Mode().IsRegular() || !directDirectories(base, target) {
 		return false
 	}
 	if hash != p.metadata.Hash {
 		return true
 	}
+	if !hasSingleLink(metadata, info) {
+		return false
+	}
 	for _, file := range p.bundle.Files {
-		dir := filepath.Dir(filepath.Join(target, filepath.FromSlash(file.Path)))
-		if !directDirectories(target, dir) {
+		path := filepath.Join(target, filepath.FromSlash(file.Path))
+		if !directDirectories(target, filepath.Dir(path)) {
+			return false
+		}
+		if stat, err := os.Lstat(path); err == nil && stat.Mode().IsRegular() && stat.Mode().Perm() != file.Mode.Perm() && !hasSingleLink(path, stat) {
 			return false
 		}
 	}

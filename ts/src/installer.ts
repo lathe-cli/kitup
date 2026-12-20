@@ -108,18 +108,30 @@ async function directDirectories(base: string, dir: string) {
 async function isDirectCopy(
   base: string,
   target: string,
-  bundle: NormalizedSkillBundle,
+  bundle?: NormalizedSkillBundle,
 ) {
   try {
-    if (!(await lstat(join(target, ".kitup.json"))).isFile()) return false;
+    const info = await lstat(join(target, ".kitup.json"));
+    if (!info.isFile() || (bundle && info.nlink !== 1)) return false;
   } catch {
     return false;
   }
   const root = resolve(target);
   if (!(await directDirectories(resolve(base), root))) return false;
-  for (const file of bundle) {
-    if (!(await directDirectories(root, dirname(join(root, file.path)))))
-      return false;
+  for (const file of bundle ?? []) {
+    const path = join(root, file.path);
+    if (!(await directDirectories(root, dirname(path)))) return false;
+    try {
+      const info = await lstat(path);
+      if (
+        info.isFile() &&
+        (info.mode & 0o777) !== file.mode &&
+        info.nlink !== 1
+      )
+        return false;
+    } catch (error: any) {
+      if (error.code !== "ENOENT") return false;
+    }
   }
   return true;
 }
@@ -139,7 +151,11 @@ export async function runInstall(
     const sameHash = value?.hash === expectedMetadata.hash;
     if (
       base !== undefined &&
-      !(await isDirectCopy(base, target.targetDir, sameHash ? bundle : []))
+      !(await isDirectCopy(
+        base,
+        target.targetDir,
+        sameHash ? bundle : undefined,
+      ))
     ) {
       report.conflicts.push({ ...result, reason: "unmanaged" });
       continue;

@@ -161,20 +161,46 @@ fn direct_directories(base: &Path, mut dir: &Path) -> bool {
 }
 
 fn is_direct_copy(base: &Path, target: &Path, bundle: Option<&NormalizedSkillBundle>) -> bool {
-    target
-        .join(".kitup.json")
-        .symlink_metadata()
-        .is_ok_and(|info| info.is_file())
-        && direct_directories(base, target)
-        && bundle
-            .into_iter()
-            .flat_map(|files| files.keys())
-            .all(|path| {
-                target
-                    .join(path)
-                    .parent()
-                    .is_some_and(|dir| direct_directories(target, dir))
-            })
+    let Ok(metadata) = target.join(".kitup.json").symlink_metadata() else {
+        return false;
+    };
+    if !metadata.is_file() || !direct_directories(base, target) {
+        return false;
+    }
+    let Some(bundle) = bundle else { return true };
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    #[cfg(unix)]
+    if metadata.nlink() != 1 {
+        return false;
+    }
+    for path in bundle.keys() {
+        let dest = target.join(path);
+        if !dest
+            .parent()
+            .is_some_and(|dir| direct_directories(target, dir))
+        {
+            return false;
+        }
+        #[cfg(unix)]
+        if let Ok(info) = dest.symlink_metadata() {
+            if info.is_file()
+                && mode_bits(&info).is_some_and(|mode| mode != bundle[path].mode)
+                && info.nlink() != 1
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn replace_metadata(target: &Path, metadata: &InstalledMetadata) -> io::Result<()> {
+    let tmp = make_staging_dir(target)?;
+    let result = write_metadata(&tmp, metadata)
+        .and_then(|()| fs::rename(tmp.join(".kitup.json"), target.join(".kitup.json")));
+    let _ = fs::remove_dir_all(tmp);
+    result
 }
 
 pub(crate) fn run_install(
@@ -216,7 +242,11 @@ pub(crate) fn run_install(
                     repair_skill_bundle_modes(&prepared.bundle, &target.target_dir, write)?;
                 if repaired || (prepared.explicit && previous.as_ref() != metadata) {
                     if write {
-                        write_metadata(&target.target_dir, metadata)?;
+                        if base.is_some() && cfg!(not(unix)) {
+                            replace_metadata(&target.target_dir, metadata)?;
+                        } else {
+                            write_metadata(&target.target_dir, metadata)?;
+                        }
                     }
                     report.updated.push(result);
                 } else {

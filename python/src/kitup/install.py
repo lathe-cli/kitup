@@ -178,16 +178,30 @@ def _direct_directories(base: Path, directory: Path) -> bool:
     return True
 
 
-def _is_direct_copy(base: Path, target: Path, files: list[BundleFile]) -> bool:
+def _is_direct_copy(base: Path, target: Path, files: list[BundleFile] | None) -> bool:
     try:
-        return (
-            stat.S_ISREG((target / ".kitup.json").lstat().st_mode)
-            and _direct_directories(base, target)
-            and all(
-                _direct_directories(target, (target / file.path).parent)
-                for file in files
-            )
-        )
+        metadata = (target / ".kitup.json").lstat()
+        if not stat.S_ISREG(metadata.st_mode) or not _direct_directories(base, target):
+            return False
+        if files is None:
+            return True
+        if metadata.st_nlink != 1:
+            return False
+        for file in files:
+            path = target / file.path
+            if not _direct_directories(target, path.parent):
+                return False
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if (
+                stat.S_ISREG(info.st_mode)
+                and info.st_mode & 0o777 != file.mode
+                and info.st_nlink != 1
+            ):
+                return False
+        return True
     except OSError:
         return False
 
@@ -206,7 +220,7 @@ def _run_install(
         base = prepared.refresh_roots.get(target_dir)
         same_hash = metadata.get("hash") == desired["hash"] if metadata else False
         if base is not None and not _is_direct_copy(
-            base, target_dir, prepared.files if same_hash else []
+            base, target_dir, prepared.files if same_hash else None
         ):
             report.conflicts.append(target_status(target, "unmanaged"))
             continue

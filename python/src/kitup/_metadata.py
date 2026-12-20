@@ -31,8 +31,6 @@ def ownership_conflict(
 
 def read_install_metadata(target_dir: Path) -> dict[str, object] | None:
     metadata_file = target_dir / ".kitup.json"
-    if not metadata_file.exists():
-        return None
     try:
         payload = json.loads(metadata_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
