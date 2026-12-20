@@ -45,6 +45,8 @@ Detection must not run host binaries, start editors, mutate configuration, or re
 
 Explicit host selection should still resolve install targets even when detection paths are absent.
 
+For example, `rovo` detects [Rovo CLI](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta) by `~/.rovo/config.yml`. An explicit install can create `~/.rovo/skills` on its own, so that directory alone does not trigger automatic selection. The older Rovo Dev CLI keeps its separate `rovodev` host.
+
 ## Status
 
 - `verified`: confirmed against current official documentation and local product behavior or local filesystem state.
