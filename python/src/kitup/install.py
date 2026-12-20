@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 import stat
 import shutil
@@ -262,10 +263,12 @@ def repair_bundle_modes(
     return repaired
 
 
-def uninstall_bundled_skill(options: UninstallOptions) -> UninstallReport:
+def _owned_targets(
+    options: StatusOptions | UninstallOptions, report: StatusReport | UninstallReport
+) -> Iterator[tuple[TargetGroup, dict[str, object] | None]]:
     if not options.app_id:
-        return UninstallReport(errors=[TargetError(reason="invalid-app-id")])
-
+        report.errors.append(TargetError(reason="invalid-app-id"))
+        return
     targets, errors = _resolve_install_targets_with_errors(
         options.base,
         options.agents,
@@ -273,59 +276,48 @@ def uninstall_bundled_skill(options: UninstallOptions) -> UninstallReport:
         options.skill_name,
         app_id=options.app_id,
     )
-    report = UninstallReport(errors=errors)
+    report.errors.extend(errors)
     for target in targets:
-        result = target_result(target)
-        target_dir = Path(target.target_dir)
-        metadata = read_install_metadata(target_dir)
-
-        if not target_dir.exists():
-            report.skipped.append(target_status(target, "missing"))
-            continue
-        conflict = ownership_conflict(metadata, options.app_id, options.skill_name)
-        if conflict:
-            report.conflicts.append(target_status(target, conflict))
-            continue
-
-        reason = _remove_managed_skill(
-            target_dir,
-            app_id=options.app_id,
-            skill_name=options.skill_name,
-        )
-        if reason is not None:
-            report.conflicts.append(target_status(target, reason))
-            continue
-        report.removed.append(result)
-
-    return report
-
-
-def status_bundled_skill(options: StatusOptions) -> StatusReport:
-    if not options.app_id:
-        return StatusReport(errors=[TargetError(reason="invalid-app-id")])
-    targets, errors = _resolve_install_targets_with_errors(
-        options.base,
-        options.agents,
-        options.scope,
-        options.skill_name,
-        app_id=options.app_id,
-    )
-    report = StatusReport(errors=errors)
-    for target in targets:
-        result = target_result(target)
-        target_dir = Path(target.target_dir)
-        metadata = read_install_metadata(target_dir)
-        if not target_dir.exists():
-            report.missing.append(result)
+        directory = Path(target.target_dir)
+        metadata = read_install_metadata(directory)
+        if not directory.exists():
+            yield target, None
         elif conflict := ownership_conflict(
             metadata, options.app_id, options.skill_name
         ):
             report.conflicts.append(target_status(target, conflict))
         else:
+            yield target, metadata
+
+
+def uninstall_bundled_skill(options: UninstallOptions) -> UninstallReport:
+    report = UninstallReport()
+    for target, metadata in _owned_targets(options, report):
+        if metadata is None:
+            report.skipped.append(target_status(target, "missing"))
+            continue
+        reason = _remove_managed_skill(
+            Path(target.target_dir),
+            app_id=options.app_id,
+            skill_name=options.skill_name,
+        )
+        if reason is not None:
+            report.conflicts.append(target_status(target, reason))
+        else:
+            report.removed.append(target_result(target))
+    return report
+
+
+def status_bundled_skill(options: StatusOptions) -> StatusReport:
+    report = StatusReport()
+    for target, metadata in _owned_targets(options, report):
+        result = target_result(target)
+        if metadata is None:
+            report.missing.append(result)
+        else:
             report.installed.append(
                 InstalledTarget(
-                    **asdict(result),
-                    metadata=_installed_metadata(metadata),
+                    **asdict(result), metadata=_installed_metadata(metadata)
                 )
             )
     return report

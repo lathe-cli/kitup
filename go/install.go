@@ -1,6 +1,7 @@
 package kitup
 
 import (
+	"iter"
 	"os"
 	"path/filepath"
 )
@@ -17,32 +18,49 @@ func UpdateBundledSkill(opts InstallOptions) (InstallReport, error) {
 	return InstallBundledSkill(opts)
 }
 
-func UninstallBundledSkill(opts UninstallOptions) (UninstallReport, error) {
+func lifecycleTargets(opts StatusOptions) (iter.Seq2[InstalledTarget, string], []ReportError, error) {
+	var targets []TargetGroup
+	var errs []map[string]any
 	if opts.AppID == "" {
-		return emptyUninstallReport([]map[string]any{{"reason": "invalid-app-id"}}), nil
+		errs = []map[string]any{{"reason": "invalid-app-id"}}
+	} else {
+		var err error
+		targets, errs, _, err = resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
+	return func(yield func(InstalledTarget, string) bool) {
+		for _, target := range targets {
+			meta, reason := inspectTarget(target.TargetDir, opts.AppID, opts.SkillName)
+			if !yield(InstalledTarget{TargetResult: targetResult(target), Metadata: meta}, reason) {
+				return
+			}
+		}
+	}, reportErrors(errs), nil
+}
+
+func UninstallBundledSkill(opts UninstallOptions) (UninstallReport, error) {
+	targets, errs, err := lifecycleTargets(StatusOptions(opts))
 	if err != nil {
 		return UninstallReport{}, err
 	}
-	report := emptyUninstallReport(errs)
-	for _, target := range targets {
-		result := targetResult(target)
-		_, reason := inspectTarget(target.TargetDir, opts.AppID, opts.SkillName)
-		switch reason {
-		case "missing":
-			report.Skipped = append(report.Skipped, withReason(result, "missing"))
-		case "unmanaged", "owner-mismatch":
-			report.Conflicts = append(report.Conflicts, withReason(result, reason))
-		default:
-			reason, err := removeManagedSkill(target.TargetDir, opts.AppID, opts.SkillName)
+	report := UninstallReport{Removed: []TargetResult{}, Skipped: []TargetStatus{}, Conflicts: []TargetStatus{}, Errors: errs}
+	for target, reason := range targets {
+		result := target.TargetResult
+		if reason == "missing" {
+			report.Skipped = append(report.Skipped, withReason(result, reason))
+			continue
+		}
+		if reason == "" {
+			reason, err = removeManagedSkill(target.TargetDir, opts.AppID, opts.SkillName)
 			if err != nil {
 				return report, err
 			}
-			if reason != "" {
-				report.Conflicts = append(report.Conflicts, withReason(result, reason))
-				continue
-			}
+		}
+		if reason != "" {
+			report.Conflicts = append(report.Conflicts, withReason(result, reason))
+		} else {
 			report.Removed = append(report.Removed, result)
 		}
 	}
@@ -50,24 +68,19 @@ func UninstallBundledSkill(opts UninstallOptions) (UninstallReport, error) {
 }
 
 func StatusBundledSkill(opts StatusOptions) (StatusReport, error) {
-	if opts.AppID == "" {
-		return emptyStatusReport([]map[string]any{{"reason": "invalid-app-id"}}), nil
-	}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
+	targets, errs, err := lifecycleTargets(opts)
 	if err != nil {
 		return StatusReport{}, err
 	}
-	report := emptyStatusReport(errs)
-	for _, target := range targets {
-		result := targetResult(target)
-		meta, reason := inspectTarget(target.TargetDir, opts.AppID, opts.SkillName)
+	report := StatusReport{Installed: []InstalledTarget{}, Missing: []TargetResult{}, Conflicts: []TargetStatus{}, Errors: errs}
+	for target, reason := range targets {
 		switch reason {
 		case "missing":
-			report.Missing = append(report.Missing, result)
-		case "unmanaged", "owner-mismatch":
-			report.Conflicts = append(report.Conflicts, withReason(result, reason))
+			report.Missing = append(report.Missing, target.TargetResult)
+		case "":
+			report.Installed = append(report.Installed, target)
 		default:
-			report.Installed = append(report.Installed, InstalledTarget{TargetResult: result, Metadata: meta})
+			report.Conflicts = append(report.Conflicts, withReason(target.TargetResult, reason))
 		}
 	}
 	return report, nil
@@ -216,24 +229,6 @@ func emptyInstallReport(errs []map[string]any) InstallReport {
 		Installed: []TargetResult{},
 		Updated:   []TargetResult{},
 		Skipped:   []TargetStatus{},
-		Conflicts: []TargetStatus{},
-		Errors:    reportErrors(errs),
-	}
-}
-
-func emptyUninstallReport(errs []map[string]any) UninstallReport {
-	return UninstallReport{
-		Removed:   []TargetResult{},
-		Skipped:   []TargetStatus{},
-		Conflicts: []TargetStatus{},
-		Errors:    reportErrors(errs),
-	}
-}
-
-func emptyStatusReport(errs []map[string]any) StatusReport {
-	return StatusReport{
-		Installed: []InstalledTarget{},
-		Missing:   []TargetResult{},
 		Conflicts: []TargetStatus{},
 		Errors:    reportErrors(errs),
 	}

@@ -24,29 +24,51 @@ pub fn update_bundled_skill(options: &InstallOptions) -> io::Result<InstallRepor
     install_bundled_skill(options)
 }
 
+fn lifecycle_targets<'a>(
+    base: &BaseOptions,
+    agents: &AgentSelector,
+    scope: Scope,
+    skill_name: &'a str,
+    app_id: &'a str,
+    errors: &mut Vec<ReportError>,
+) -> io::Result<impl Iterator<Item = (TargetResult, MetadataState)> + 'a> {
+    let targets = if app_id.is_empty() {
+        *errors = report_errors(vec![json!({"reason": "invalid-app-id"})]);
+        vec![]
+    } else {
+        let (targets, issues, _) = resolve_install_targets_for_lifecycle(
+            base,
+            agents,
+            scope,
+            skill_name,
+            Some(app_id),
+            None,
+        )?;
+        *errors = report_errors(issues);
+        targets
+    };
+    Ok(targets.into_iter().map(move |target| {
+        let state = read_metadata(&target.target_dir).for_owner(app_id, skill_name);
+        (target_result(&target), state)
+    }))
+}
+
 pub fn uninstall_bundled_skill(options: &UninstallOptions) -> io::Result<UninstallReport> {
-    if options.app_id.is_empty() {
-        return Ok(uninstall_report(vec![json!({
-            "reason": "invalid-app-id"
-        })]));
-    }
-    let (targets, errors, _) = resolve_install_targets_for_lifecycle(
+    let mut report = UninstallReport::default();
+    for (result, state) in lifecycle_targets(
         &options.base,
         &options.agents,
         options.scope,
         &options.skill_name,
-        Some(&options.app_id),
-        None,
-    )?;
-    let mut report = uninstall_report(errors);
-    for target in targets {
-        let result = target_result(&target);
-        match read_metadata(&target.target_dir).for_owner(&options.app_id, &options.skill_name) {
+        &options.app_id,
+        &mut report.errors,
+    )? {
+        match state {
             MetadataState::Missing => report.skipped.push(with_reason(result, "missing")),
             MetadataState::Conflict(reason) => report.conflicts.push(with_reason(result, reason)),
             MetadataState::Managed(_) => {
                 if let Some(reason) =
-                    remove_managed_skill(&target.target_dir, &options.app_id, &options.skill_name)?
+                    remove_managed_skill(&result.target_dir, &options.app_id, &options.skill_name)?
                 {
                     report.conflicts.push(with_reason(result, &reason));
                     continue;
@@ -59,21 +81,16 @@ pub fn uninstall_bundled_skill(options: &UninstallOptions) -> io::Result<Uninsta
 }
 
 pub fn status_bundled_skill(options: &StatusOptions) -> io::Result<StatusReport> {
-    if options.app_id.is_empty() {
-        return Ok(status_report(vec![json!({ "reason": "invalid-app-id" })]));
-    }
-    let (targets, errors, _) = resolve_install_targets_for_lifecycle(
+    let mut report = StatusReport::default();
+    for (result, state) in lifecycle_targets(
         &options.base,
         &options.agents,
         options.scope,
         &options.skill_name,
-        Some(&options.app_id),
-        None,
-    )?;
-    let mut report = status_report(errors);
-    for target in targets {
-        let result = target_result(&target);
-        match read_metadata(&target.target_dir).for_owner(&options.app_id, &options.skill_name) {
+        &options.app_id,
+        &mut report.errors,
+    )? {
+        match state {
             MetadataState::Missing => report.missing.push(result),
             MetadataState::Conflict(reason) => report.conflicts.push(with_reason(result, reason)),
             MetadataState::Managed(metadata) => report.installed.push(InstalledTarget {
@@ -418,20 +435,6 @@ fn install_report(errors: Vec<Value>) -> InstallReport {
     InstallReport {
         errors: report_errors(errors),
         ..InstallReport::default()
-    }
-}
-
-fn uninstall_report(errors: Vec<Value>) -> UninstallReport {
-    UninstallReport {
-        errors: report_errors(errors),
-        ..UninstallReport::default()
-    }
-}
-
-fn status_report(errors: Vec<Value>) -> StatusReport {
-    StatusReport {
-        errors: report_errors(errors),
-        ..StatusReport::default()
     }
 }
 
