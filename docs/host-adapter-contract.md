@@ -8,7 +8,9 @@ Each host entry describes where a local Agent Skill can be installed and how the
 
 `projectSkillsDirs` and `userSkillsDirs` are ordered.
 
-The first path is the canonical install target for that host. Later paths are compatible discovery roots that the host also scans. SDKs keep using a configured path that already contains a valid kitup-owned target for the same skill; normal ownership checks still decide whether the requesting app may update or remove it. Otherwise, SDKs reuse the first configured path that exists as a directory or install to the first path when none exist. Regular files do not count as compatible install directories.
+The first path is the canonical install target for that host. Later paths are compatible discovery roots that the host also scans. For each selected host, install and update refresh every copy that matches the app ID and skill name. The preview lists the same targets.
+
+If no copy matches, the SDK selects the first kitup-managed copy of the same skill and checks ownership before writing. If no managed copy exists, it uses the first existing directory or the canonical path when none exist. Regular files do not count as compatible install directories.
 
 Project paths must be relative paths. User paths must be home-relative paths beginning with `~/`.
 All adapter paths use `/` separators and non-empty segments; `.`, `..`, backslashes, colons, and NUL bytes are invalid.

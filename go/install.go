@@ -1,5 +1,10 @@
 package kitup
 
+import (
+	"os"
+	"path/filepath"
+)
+
 func InstallBundledSkill(opts InstallOptions) (InstallReport, error) {
 	return installOrPlan(opts, true)
 }
@@ -16,7 +21,7 @@ func UninstallBundledSkill(opts UninstallOptions) (UninstallReport, error) {
 	if opts.AppID == "" {
 		return emptyUninstallReport([]map[string]any{{"reason": "invalid-app-id"}}), nil
 	}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID)
+	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
 	if err != nil {
 		return UninstallReport{}, err
 	}
@@ -48,7 +53,7 @@ func StatusBundledSkill(opts StatusOptions) (StatusReport, error) {
 	if opts.AppID == "" {
 		return emptyStatusReport([]map[string]any{{"reason": "invalid-app-id"}}), nil
 	}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID)
+	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
 	if err != nil {
 		return StatusReport{}, err
 	}
@@ -81,6 +86,7 @@ type preparedInstall struct {
 	bundle          normalizedSkillBundle
 	metadata        InstalledMetadata
 	targets         []TargetGroup
+	refreshRoots    map[string]string
 	errors          []map[string]any
 	explicit, force bool
 }
@@ -102,15 +108,50 @@ func prepareInstall(opts InstallOptions) (preparedInstall, error) {
 		return preparedInstall{errors: []map[string]any{{"reason": skill.ErrorCode}}}, nil
 	}
 	hash := contentHash(bundle)
-	targets, errs, _, err := ResolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName)
+	refreshRoots := map[string]string{}
+	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName, opts.AppID, refreshRoots)
 	if err != nil {
 		return preparedInstall{}, err
 	}
 	return preparedInstall{
 		githubSource: bundleMeta.GitHubSource,
 		bundle:       bundle, metadata: newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta),
-		targets: targets, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force,
+		targets: targets, refreshRoots: refreshRoots, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force,
 	}, nil
+}
+
+func directDirectories(base, dir string) bool {
+	for ; dir != base; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if filepath.Dir(dir) == dir || (err != nil && !os.IsNotExist(err)) || (err == nil && !info.IsDir()) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p preparedInstall) isDirectCopy(base, target, hash string) bool {
+	metadata := filepath.Join(target, ".kitup.json")
+	info, err := os.Lstat(metadata)
+	if err != nil || !info.Mode().IsRegular() || !directDirectories(base, target) {
+		return false
+	}
+	if hash != p.metadata.Hash {
+		return true
+	}
+	if !hasSingleLink(metadata, info) {
+		return false
+	}
+	for _, file := range p.bundle.Files {
+		path := filepath.Join(target, filepath.FromSlash(file.Path))
+		if !directDirectories(target, filepath.Dir(path)) {
+			return false
+		}
+		if stat, err := os.Lstat(path); err == nil && stat.Mode().IsRegular() && stat.Mode().Perm() != file.Mode.Perm() && !hasSingleLink(path, stat) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p preparedInstall) run(write bool) (InstallReport, error) {
@@ -119,7 +160,12 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 		var err error
 		result := targetResult(target)
 		meta, reason := inspectTarget(target.TargetDir, p.metadata.AppID, p.metadata.SkillName)
-		if reason != "" && reason != "missing" && !p.force {
+		base, refresh := p.refreshRoots[target.TargetDir]
+		if refresh && !p.isDirectCopy(base, target.TargetDir, meta.Hash) {
+			report.Conflicts = append(report.Conflicts, withReason(result, "unmanaged"))
+			continue
+		}
+		if reason != "" && reason != "missing" && (refresh || !p.force) {
 			report.Conflicts = append(report.Conflicts, withReason(result, reason))
 			continue
 		}

@@ -2,10 +2,11 @@ use crate::bundle::{
     content_hash, is_github_bundle, mode_bits, resolve_skill_bundle, set_mode,
     validate_normalized_skill, NormalizedSkillBundle,
 };
-use crate::hosts::{resolve_install_targets, resolve_install_targets_for_lifecycle};
+use crate::hosts::resolve_install_targets_for_lifecycle;
 use crate::metadata::{installed_metadata, read_metadata, write_metadata, MetadataState};
 use crate::types::*;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,7 @@ pub fn uninstall_bundled_skill(options: &UninstallOptions) -> io::Result<Uninsta
         options.scope,
         &options.skill_name,
         Some(&options.app_id),
+        None,
     )?;
     let mut report = uninstall_report(errors);
     for target in targets {
@@ -66,6 +68,7 @@ pub fn status_bundled_skill(options: &StatusOptions) -> io::Result<StatusReport>
         options.scope,
         &options.skill_name,
         Some(&options.app_id),
+        None,
     )?;
     let mut report = status_report(errors);
     for target in targets {
@@ -87,6 +90,7 @@ pub(crate) struct PreparedInstall {
     bundle: NormalizedSkillBundle,
     pub(crate) metadata: InstalledMetadata,
     targets: Vec<TargetGroup>,
+    refresh_roots: HashMap<PathBuf, PathBuf>,
     errors: Vec<Value>,
     explicit: bool,
     force: bool,
@@ -120,17 +124,83 @@ pub(crate) fn prepare_install(
         &content_hash(&bundle),
         &bundle_metadata,
     );
-    let (targets, errors, _) =
-        resolve_install_targets(&options.base, &options.agents, options.scope, &skill_name)?;
+    let mut refresh_roots = HashMap::new();
+    let (targets, errors, _) = resolve_install_targets_for_lifecycle(
+        &options.base,
+        &options.agents,
+        options.scope,
+        &skill_name,
+        Some(&options.app_id),
+        Some(&mut refresh_roots),
+    )?;
     Ok(Ok(PreparedInstall {
         github_source: bundle_metadata.github_source,
         bundle,
         metadata,
         targets,
+        refresh_roots,
         errors,
         explicit: bundle_metadata.explicit,
         force: options.force,
     }))
+}
+
+fn direct_directories(base: &Path, mut dir: &Path) -> bool {
+    while dir != base {
+        match dir.symlink_metadata() {
+            Ok(info) if info.is_dir() => (),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            _ => return false,
+        }
+        let Some(parent) = dir.parent() else {
+            return false;
+        };
+        dir = parent;
+    }
+    true
+}
+
+fn is_direct_copy(base: &Path, target: &Path, bundle: Option<&NormalizedSkillBundle>) -> bool {
+    let Ok(metadata) = target.join(".kitup.json").symlink_metadata() else {
+        return false;
+    };
+    if !metadata.is_file() || !direct_directories(base, target) {
+        return false;
+    }
+    let Some(bundle) = bundle else { return true };
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    #[cfg(unix)]
+    if metadata.nlink() != 1 {
+        return false;
+    }
+    for path in bundle.keys() {
+        let dest = target.join(path);
+        if !dest
+            .parent()
+            .is_some_and(|dir| direct_directories(target, dir))
+        {
+            return false;
+        }
+        #[cfg(unix)]
+        if let Ok(info) = dest.symlink_metadata() {
+            if info.is_file()
+                && mode_bits(&info).is_some_and(|mode| mode != bundle[path].mode)
+                && info.nlink() != 1
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn replace_metadata(target: &Path, metadata: &InstalledMetadata) -> io::Result<()> {
+    let tmp = make_staging_dir(target)?;
+    let result = write_metadata(&tmp, metadata)
+        .and_then(|()| fs::rename(tmp.join(".kitup.json"), target.join(".kitup.json")));
+    let _ = fs::remove_dir_all(tmp);
+    result
 }
 
 pub(crate) fn run_install(
@@ -147,19 +217,36 @@ pub(crate) fn run_install(
         let result = target_result(target);
         let state =
             read_metadata(&target.target_dir).for_owner(&metadata.app_id, &metadata.skill_name);
+        let base = prepared.refresh_roots.get(&target.target_dir);
+        let same_hash =
+            matches!(&state, MetadataState::Managed(previous) if previous.hash == metadata.hash);
+        if base.is_some_and(|base| {
+            !is_direct_copy(
+                base,
+                &target.target_dir,
+                same_hash.then_some(&prepared.bundle),
+            )
+        }) {
+            report.conflicts.push(with_reason(result, "unmanaged"));
+            continue;
+        }
         if let MetadataState::Conflict(reason) = &state {
-            if !prepared.force {
+            if base.is_some() || !prepared.force {
                 report.conflicts.push(with_reason(result, reason));
                 continue;
             }
         }
         match state {
-            MetadataState::Managed(previous) if previous.hash == metadata.hash => {
+            MetadataState::Managed(previous) if same_hash => {
                 let repaired =
                     repair_skill_bundle_modes(&prepared.bundle, &target.target_dir, write)?;
                 if repaired || (prepared.explicit && previous.as_ref() != metadata) {
                     if write {
-                        write_metadata(&target.target_dir, metadata)?;
+                        if base.is_some() && cfg!(not(unix)) {
+                            replace_metadata(&target.target_dir, metadata)?;
+                        } else {
+                            write_metadata(&target.target_dir, metadata)?;
+                        }
                     }
                     report.updated.push(result);
                 } else {

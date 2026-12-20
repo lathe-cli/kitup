@@ -1833,7 +1833,7 @@
     {
       "id": "changed-update",
       "operation": "update",
-      "description": "Replaces a kitup-owned target when its metadata hash differs from the bundled skill.",
+      "description": "Updates both owned copies when the same user skill is out of date in two directories.",
       "options": {
         "appId": "example-cli",
         "skillBundleDir": "testdata/skills/basic",
@@ -1856,6 +1856,14 @@
             "skillName": "basic",
             "source": "bundled",
             "hash": "sha256:old"
+          },
+          "$HOME/.codex/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$HOME/.codex/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
           }
         }
       },
@@ -1867,6 +1875,11 @@
               "hostId": "codex",
               "skillName": "basic",
               "targetDir": "$HOME/.agents/skills/basic"
+            },
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.codex/skills/basic"
             }
           ],
           "skipped": [],
@@ -1875,7 +1888,69 @@
         },
         "filesPresent": [
           "$HOME/.agents/skills/basic/references/guide.md",
-          "$HOME/.agents/skills/basic/assets/template.json"
+          "$HOME/.agents/skills/basic/assets/template.json",
+          "$HOME/.codex/skills/basic/references/guide.md"
+        ],
+        "metadata": {
+          "path": "$HOME/.codex/skills/basic/.kitup.json",
+          "hash": "from-skill-bundle-dir",
+          "fields": {
+            "appId": "example-cli",
+            "skillName": "basic"
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-prefers-own-copy-over-another-app",
+      "operation": "plan",
+      "description": "Plans a refresh of the existing project copy without targeting another app's copy in the first directory.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "project",
+        "agents": [
+          "cursor"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [],
+        "files": {
+          "$WORKSPACE/.agents/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "other-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          },
+          "$WORKSPACE/.cursor/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "cursor",
+              "skillName": "basic",
+              "targetDir": "$WORKSPACE/.cursor/skills/basic"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$WORKSPACE/.agents/skills/basic/SKILL.md",
+          "$WORKSPACE/.cursor/skills/basic/SKILL.md"
         ]
       }
     },

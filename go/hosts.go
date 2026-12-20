@@ -182,10 +182,10 @@ func ResolveInstallSelection(opts InstallSelectionOptions) (InstallSelection, er
 }
 
 func ResolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName string) ([]TargetGroup, []map[string]any, []string, error) {
-	return resolveInstallTargets(opts, agents, scope, skillName, "")
+	return resolveInstallTargets(opts, agents, scope, skillName, "", nil)
 }
 
-func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, uninstallAppID string) ([]TargetGroup, []map[string]any, []string, error) {
+func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, appID string, refreshRoots map[string]string) ([]TargetGroup, []map[string]any, []string, error) {
 	if !isValidSkillName(skillName) {
 		return nil, []map[string]any{{
 			"skillName": skillName,
@@ -213,8 +213,18 @@ func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, 
 	byTarget := map[string]*TargetGroup{}
 	for _, host := range selected {
 		roots := []string{}
-		if uninstallAppID != "" {
-			roots = uninstallScopePaths(host, scope, home, cwd, skillName, uninstallAppID)
+		if appID != "" {
+			var managed int
+			roots, managed = lifecycleScopePaths(host, scope, home, cwd, skillName, appID)
+			if managed > 1 && refreshRoots != nil {
+				base := cwd
+				if scope == UserScope {
+					base = home
+				}
+				for _, root := range roots {
+					refreshRoots[filepath.Join(root, skillName)] = filepath.Clean(base)
+				}
+			}
 		} else if root := chooseScopePath(host, scope, home, cwd, skillName); root != "" {
 			roots = append(roots, root)
 		}
@@ -342,22 +352,26 @@ func chooseScopePath(host Host, scope Scope, home, cwd, skillName string) string
 	return canonicalScopePath(host, scope, home, cwd)
 }
 
-func uninstallScopePaths(host Host, scope Scope, home, cwd, skillName, appID string) []string {
+func lifecycleScopePaths(host Host, scope Scope, home, cwd, skillName, appID string) ([]string, int) {
 	owned := []string{}
+	managed := 0
 	for _, path := range scopePaths(host, scope) {
 		root := expandHostPath(path, home, cwd)
 		_, reason := inspectTarget(filepath.Join(root, skillName), appID, skillName)
+		if reason == "" || reason == "owner-mismatch" {
+			managed++
+		}
 		if reason == "" {
 			owned = append(owned, root)
 		}
 	}
 	if len(owned) > 0 {
-		return owned
+		return owned, managed
 	}
 	if fallback := chooseScopePath(host, scope, home, cwd, skillName); fallback != "" {
-		return []string{fallback}
+		return []string{fallback}, 0
 	}
-	return nil
+	return nil, 0
 }
 
 func scopePaths(host Host, scope Scope) []string {

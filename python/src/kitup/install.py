@@ -111,6 +111,7 @@ class _PreparedInstall:
     files: list[BundleFile]
     metadata: dict[str, object]
     targets: list[TargetGroup]
+    refresh_roots: dict[Path, Path]
     errors: list[TargetError]
     explicit: bool
     force: bool
@@ -143,18 +144,66 @@ def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallRepor
         digest=digest,
         metadata=bundle_metadata,
     )
+    refresh_roots: dict[Path, Path] = {}
     targets, errors = _resolve_install_targets_with_errors(
-        options.base, options.agents, options.scope, info.skill_name
+        options.base,
+        options.agents,
+        options.scope,
+        info.skill_name,
+        refresh_roots=refresh_roots,
+        app_id=options.app_id,
     )
     return _PreparedInstall(
         normalized.files,
         desired,
         targets,
+        refresh_roots,
         errors,
         bool(bundle_metadata.get("explicit")),
         options.force,
         _metadata_text(bundle_metadata, "github_source"),
     )
+
+
+def _direct_directories(base: Path, directory: Path) -> bool:
+    while directory != base:
+        if directory.parent == directory:
+            return False
+        try:
+            if not stat.S_ISDIR(directory.lstat().st_mode):
+                return False
+        except FileNotFoundError:
+            pass
+        directory = directory.parent
+    return True
+
+
+def _is_direct_copy(base: Path, target: Path, files: list[BundleFile] | None) -> bool:
+    try:
+        metadata = (target / ".kitup.json").lstat()
+        if not stat.S_ISREG(metadata.st_mode) or not _direct_directories(base, target):
+            return False
+        if files is None:
+            return True
+        if metadata.st_nlink != 1:
+            return False
+        for file in files:
+            path = target / file.path
+            if not _direct_directories(target, path.parent):
+                return False
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if (
+                stat.S_ISREG(info.st_mode)
+                and info.st_mode & 0o777 != file.mode
+                and info.st_nlink != 1
+            ):
+                return False
+        return True
+    except OSError:
+        return False
 
 
 def _run_install(
@@ -168,13 +217,20 @@ def _run_install(
         target_dir = Path(target.target_dir)
         metadata = read_install_metadata(target_dir)
         exists = target_dir.exists()
+        base = prepared.refresh_roots.get(target_dir)
+        same_hash = metadata.get("hash") == desired["hash"] if metadata else False
+        if base is not None and not _is_direct_copy(
+            base, target_dir, prepared.files if same_hash else None
+        ):
+            report.conflicts.append(target_status(target, "unmanaged"))
+            continue
         conflict = ownership_conflict(
             metadata, str(desired["appId"]), target.skill_name
         )
-        if exists and conflict and not prepared.force:
+        if exists and conflict and (base is not None or not prepared.force):
             report.conflicts.append(target_status(target, conflict))
             continue
-        if exists and not conflict and metadata.get("hash") == desired["hash"]:
+        if exists and not conflict and same_hash:
             repaired = repair_bundle_modes(prepared.files, target_dir, write=write)
             if not repaired and not (prepared.explicit and metadata != desired):
                 report.skipped.append(target_status(target, "unchanged"))
@@ -215,7 +271,7 @@ def uninstall_bundled_skill(options: UninstallOptions) -> UninstallReport:
         options.agents,
         options.scope,
         options.skill_name,
-        uninstall_app_id=options.app_id,
+        app_id=options.app_id,
     )
     report = UninstallReport(errors=errors)
     for target in targets:
@@ -252,7 +308,7 @@ def status_bundled_skill(options: StatusOptions) -> StatusReport:
         options.agents,
         options.scope,
         options.skill_name,
-        uninstall_app_id=options.app_id,
+        app_id=options.app_id,
     )
     report = StatusReport(errors=errors)
     for target in targets:
