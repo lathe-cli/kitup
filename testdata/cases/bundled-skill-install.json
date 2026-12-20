@@ -13,7 +13,7 @@
         "hostsFile": "spec/hosts.json"
       },
       "expected": {
-        "count": 81,
+        "count": 82,
         "hostIds": [
           "adal",
           "aider-desk",
@@ -81,6 +81,7 @@
           "reasonix",
           "replit",
           "roo",
+          "rovo",
           "rovodev",
           "sarvam-code",
           "tabnine-cli",
@@ -329,6 +330,7 @@
           "pi",
           "promptscript",
           "replit",
+          "rovo",
           "sarvam-code",
           "universal",
           "warp",
@@ -368,6 +370,7 @@
                 "pi",
                 "promptscript",
                 "replit",
+                "rovo",
                 "sarvam-code",
                 "universal",
                 "warp",
@@ -469,6 +472,96 @@
           "conflicts": [],
           "errors": []
         }
+      }
+    },
+    {
+      "id": "rovo-detect-and-prefer-native-skills",
+      "operation": "install",
+      "description": "Detects standalone Rovo CLI from its config and prefers its native user directory.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.rovo/skills",
+          "$HOME/.agents/skills"
+        ],
+        "files": {
+          "$HOME/.rovo/config.yml": "{}\n"
+        }
+      },
+      "expected": {
+        "detectedHosts": [
+          "rovo"
+        ],
+        "report": {
+          "installed": [
+            {
+              "hostId": "rovo",
+              "skillName": "basic",
+              "targetDir": "$HOME/.rovo/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.rovo/skills/basic/SKILL.md"
+        ],
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic",
+          "$HOME/.rovodev/skills/basic"
+        ]
+      }
+    },
+    {
+      "id": "rovo-reuse-shared-user-skills",
+      "operation": "install",
+      "description": "Explicit Rovo CLI selection reuses an existing shared user directory without a Rovo config.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "rovo"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills"
+        ],
+        "files": {}
+      },
+      "expected": {
+        "report": {
+          "installed": [
+            {
+              "hostId": "rovo",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/basic/SKILL.md"
+        ],
+        "filesAbsent": [
+          "$HOME/.rovo/skills/basic",
+          "$HOME/.rovodev/skills/basic"
+        ]
       }
     },
     {
@@ -1215,7 +1308,8 @@
           "$HOME/.agents/skills",
           "$HOME/.config/agents",
           "$WORKSPACE/data/skills",
-          "$HOME/.studio/skills"
+          "$HOME/.studio/skills",
+          "$HOME/.rovo/skills"
         ],
         "files": {}
       },
@@ -2384,7 +2478,7 @@
       "expected": {
         "selection": {
           "action": "install",
-          "selectedCount": 81,
+          "selectedCount": 82,
           "candidateHostIds": [],
           "detectedHostIds": [],
           "needsConfirmation": false,
@@ -2602,7 +2696,7 @@
         "selection": {
           "action": "select-agents",
           "selectedHostIds": [],
-          "candidateCount": 81,
+          "candidateCount": 82,
           "detectedHostIds": [],
           "needsConfirmation": true,
           "errors": []
