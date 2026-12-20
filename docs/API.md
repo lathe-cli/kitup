@@ -461,8 +461,10 @@ In TTY mode, zero detected hosts prompts from all supported hosts. One detected 
 
 Selector semantics:
 
-- `scope: "user"` keeps a valid kitup-owned target for the same skill on its configured path; normal ownership checks still decide whether the requesting app may mutate it. Otherwise, it reuses the first `userSkillsDirs` path that exists as a directory or falls back to the first configured path.
-- `scope: "project"` keeps a valid kitup-owned target for the same skill on its configured path; normal ownership checks still decide whether the requesting app may mutate it. Otherwise, it reuses the first `projectSkillsDirs` path that exists as a directory or falls back to the first configured path.
+- For each selected host, plan, install, and update target every existing copy with matching `appId` and `skillName` in the selected scope.
+- When a host has multiple managed copies of the skill, refresh requires real directories below the scope root and a regular `.kitup.json` file. A linked path reports an `unmanaged` conflict even with `--force`.
+- Without a matching copy, the SDK selects one target per host. It uses the first managed copy of the same skill, then the first existing directory, then the first configured path. Ownership checks still apply.
+- The public target resolver has no `appId` and uses the single-target rule. Use the plan API to preview all updates.
 - `agents: "auto"` detects a host when any of its non-generic detection paths exists; shared roots such as `.agents` do not identify a host by themselves.
 - `agents: "*"` selects every host adapter.
 - explicit agents select canonical host ids or aliases.

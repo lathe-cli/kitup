@@ -187,7 +187,7 @@ pub fn resolve_install_targets(
     scope: Scope,
     skill_name: &str,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
-    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None)
+    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None, None)
 }
 
 pub(crate) fn resolve_install_targets_for_lifecycle(
@@ -195,7 +195,8 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
     agents: &AgentSelector,
     scope: Scope,
     skill_name: &str,
-    uninstall_app_id: Option<&str>,
+    app_id: Option<&str>,
+    mut refresh_roots: Option<&mut HashMap<PathBuf, PathBuf>>,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
     if !valid_skill_name(skill_name) {
         return Ok((
@@ -215,8 +216,16 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
     };
     let mut by_target: BTreeMap<PathBuf, TargetGroup> = BTreeMap::new();
     for host in selected {
-        let roots = match uninstall_app_id {
-            Some(app_id) => uninstall_scope_paths(&host, scope, &home, &cwd, skill_name, app_id),
+        let roots = match app_id {
+            Some(app_id) => lifecycle_scope_paths(
+                &host,
+                scope,
+                &home,
+                &cwd,
+                skill_name,
+                app_id,
+                refresh_roots.as_deref_mut(),
+            ),
             None => choose_scope_path(&host, scope, &home, &cwd, skill_name)
                 .into_iter()
                 .collect(),
@@ -332,25 +341,38 @@ fn choose_scope_path(
     paths.first().map(|path| expand_host_path(path, home, cwd))
 }
 
-fn uninstall_scope_paths(
+fn lifecycle_scope_paths(
     host: &Host,
     scope: Scope,
     home: &Path,
     cwd: &Path,
     skill_name: &str,
     app_id: &str,
+    refresh_roots: Option<&mut HashMap<PathBuf, PathBuf>>,
 ) -> Vec<PathBuf> {
-    let owned: Vec<_> = scope_paths(host, scope)
-        .iter()
-        .map(|path| expand_host_path(path, home, cwd))
-        .filter(|root| {
-            matches!(
-                read_metadata(&root.join(skill_name)).for_owner(app_id, skill_name),
-                MetadataState::Managed(_)
-            )
-        })
-        .collect();
+    let mut managed = 0;
+    let mut owned = Vec::new();
+    for path in scope_paths(host, scope) {
+        let root = expand_host_path(path, home, cwd);
+        if let MetadataState::Managed(metadata) = read_metadata(&root.join(skill_name)) {
+            if metadata.skill_name == skill_name {
+                managed += 1;
+                if metadata.app_id == app_id {
+                    owned.push(root);
+                }
+            }
+        }
+    }
     if !owned.is_empty() {
+        if let Some(roots) = refresh_roots.filter(|_| managed > 1) {
+            let base = match scope {
+                Scope::User => home,
+                Scope::Project => cwd,
+            };
+            for root in &owned {
+                roots.insert(root.join(skill_name), base.to_path_buf());
+            }
+        }
         return owned;
     }
     choose_scope_path(host, scope, home, cwd, skill_name)

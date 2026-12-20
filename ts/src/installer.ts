@@ -1,3 +1,5 @@
+import { lstat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import type {
   InstallOptions,
   InstallReport,
@@ -17,10 +19,7 @@ import {
   type NormalizedSkillBundle,
   type ResolvedBundleMetadata,
 } from "./bundle.js";
-import {
-  resolveInstallTargets,
-  resolveInstallTargetsForLifecycle,
-} from "./hosts.js";
+import { resolveInstallTargetsForLifecycle } from "./hosts.js";
 import {
   readMetadata,
   writeManagedSkill,
@@ -70,10 +69,12 @@ export async function prepareInstall(options: InstallOptions) {
   }
 
   const hash = contentHash(bundle);
-  const { targets, errors } = await resolveInstallTargets({
-    ...options,
-    skillName: skill.skillName,
-  });
+  const refreshRoots = new Map<string, string>();
+  const { targets, errors } = await resolveInstallTargetsForLifecycle(
+    { ...options, skillName: skill.skillName },
+    options.appId,
+    refreshRoots,
+  );
   const expectedMetadata = installedMetadata(
     options.appId,
     skill.skillName,
@@ -82,6 +83,7 @@ export async function prepareInstall(options: InstallOptions) {
   );
   return {
     bundle,
+    refreshRoots,
     targets,
     errors,
     expectedMetadata,
@@ -89,6 +91,37 @@ export async function prepareInstall(options: InstallOptions) {
     explicit: bundleMetadata.explicit,
     force: options.force,
   };
+}
+
+async function directDirectories(base: string, dir: string) {
+  for (; dir !== base; dir = dirname(dir)) {
+    if (dir === dirname(dir)) return false;
+    try {
+      if (!(await lstat(dir)).isDirectory()) return false;
+    } catch (error: any) {
+      if (error.code !== "ENOENT") return false;
+    }
+  }
+  return true;
+}
+
+async function isDirectCopy(
+  base: string,
+  target: string,
+  bundle: NormalizedSkillBundle,
+) {
+  try {
+    if (!(await lstat(join(target, ".kitup.json"))).isFile()) return false;
+  } catch {
+    return false;
+  }
+  const root = resolve(target);
+  if (!(await directDirectories(resolve(base), root))) return false;
+  for (const file of bundle) {
+    if (!(await directDirectories(root, dirname(join(root, file.path)))))
+      return false;
+  }
+  return true;
 }
 
 export async function runInstall(
@@ -102,6 +135,15 @@ export async function runInstall(
   for (const target of targets) {
     const result = targetResult(target);
     const { exists, value } = await readMetadata(target.targetDir);
+    const base = prepared.refreshRoots.get(target.targetDir);
+    const sameHash = value?.hash === expectedMetadata.hash;
+    if (
+      base !== undefined &&
+      !(await isDirectCopy(base, target.targetDir, sameHash ? bundle : []))
+    ) {
+      report.conflicts.push({ ...result, reason: "unmanaged" });
+      continue;
+    }
     const conflict = exists
       ? ownershipConflict(
           value,
@@ -109,11 +151,11 @@ export async function runInstall(
           expectedMetadata.skillName,
         )
       : undefined;
-    if (conflict && !force) {
+    if (conflict && (base !== undefined || !force)) {
       report.conflicts.push({ ...result, reason: conflict });
       continue;
     }
-    if (exists && !conflict && value!.hash === expectedMetadata.hash) {
+    if (exists && !conflict && sameHash) {
       const repaired = await repairSkillBundleModes(
         bundle,
         target.targetDir,

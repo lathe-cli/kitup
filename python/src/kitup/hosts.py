@@ -181,7 +181,7 @@ def choose_scope_path(
     return _expand_host_path(paths[0], home=home, cwd=cwd)
 
 
-def _uninstall_scope_paths(
+def _lifecycle_scope_paths(
     host: Host,
     *,
     scope: Scope,
@@ -189,19 +189,22 @@ def _uninstall_scope_paths(
     cwd: Path,
     skill_name: str,
     app_id: str,
+    refresh_roots: dict[Path, Path] | None,
 ) -> list[Path]:
     paths = host.user_skills_dirs if scope == "user" else host.project_skills_dirs
     owned = []
+    managed = 0
     for path in paths:
         root = _expand_host_path(path, home=home, cwd=cwd)
         metadata = read_install_metadata(root / skill_name)
-        if (
-            metadata
-            and metadata.get("skillName") == skill_name
-            and metadata.get("appId") == app_id
-        ):
-            owned.append(root)
+        if metadata and metadata.get("skillName") == skill_name:
+            managed += 1
+            if metadata.get("appId") == app_id:
+                owned.append(root)
     if owned:
+        if managed > 1 and refresh_roots is not None:
+            for root in owned:
+                refresh_roots[root / skill_name] = home if scope == "user" else cwd
         return owned
     fallback = choose_scope_path(
         host,
@@ -231,7 +234,8 @@ def _resolve_install_targets_with_errors(
     scope: Scope,
     skill_name: str,
     *,
-    uninstall_app_id: str | None = None,
+    app_id: str | None = None,
+    refresh_roots: dict[Path, Path] | None = None,
 ) -> tuple[list[TargetGroup], list[TargetError]]:
     if not is_valid_skill_name(skill_name):
         return [], [TargetError(reason="invalid-skill-name", skill_name=skill_name)]
@@ -251,14 +255,15 @@ def _resolve_install_targets_with_errors(
 
     by_target: dict[str, TargetGroup] = {}
     for host in selected:
-        if uninstall_app_id is not None:
-            roots = _uninstall_scope_paths(
+        if app_id is not None:
+            roots = _lifecycle_scope_paths(
                 host,
                 scope=scope,
                 home=home,
                 cwd=cwd,
                 skill_name=skill_name,
-                app_id=uninstall_app_id,
+                app_id=app_id,
+                refresh_roots=refresh_roots,
             )
         else:
             root = choose_scope_path(

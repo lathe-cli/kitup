@@ -154,7 +154,8 @@ export async function resolveInstallTargets(
 
 export async function resolveInstallTargetsForLifecycle(
   options: TargetOptions,
-  uninstallAppId?: string,
+  appId?: string,
+  refreshRoots?: Map<string, string>,
 ): Promise<TargetResolution> {
   if (!isValidSkillName(options.skillName)) {
     return {
@@ -186,7 +187,9 @@ export async function resolveInstallTargetsForLifecycle(
     const roots = await chooseScopePaths(
       paths,
       options.skillName,
-      uninstallAppId,
+      options.scope === "user" ? home : cwd,
+      appId,
+      refreshRoots,
     );
     if (roots.length === 0) {
       errors.push({
@@ -232,14 +235,22 @@ function canonicalScopePath(
 async function chooseScopePaths(
   paths: string[],
   skillName: string,
+  base: string,
   appId?: string,
+  refreshRoots?: Map<string, string>,
 ): Promise<string[]> {
   if (appId) {
     const owned: string[] = [];
+    let managed = 0;
     for (const root of paths) {
       const { value } = await readMetadata(join(root, skillName));
-      if (value?.skillName === skillName && value.appId === appId)
-        owned.push(root);
+      if (value?.skillName === skillName) {
+        managed++;
+        if (value.appId === appId) owned.push(root);
+      }
+    }
+    if (managed > 1 && refreshRoots) {
+      for (const root of owned) refreshRoots.set(join(root, skillName), base);
     }
     if (owned.length) return owned;
   }
