@@ -82,10 +82,7 @@ export function validateNormalizedSkill(
   const frontmatter = parseFrontmatter(match[1]);
   const name = frontmatter.get("name") ?? "";
   const description = frontmatter.get("description") ?? "";
-  if (!isValidSkillName(name)) {
-    return { valid: false, errorCode: "invalid-frontmatter" };
-  }
-  if (description.length < 1 || description.length > 1024) {
+  if (!isValidSkillName(name) || !/^.{1,1024}$/su.test(description)) {
     return { valid: false, errorCode: "invalid-frontmatter" };
   }
   return { valid: true, skillName: name, description };
@@ -291,7 +288,9 @@ function normalizeSkillFiles(
           : file.mode,
     });
   }
-  return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
+  return [...byPath.values()].sort((a, b) =>
+    Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)),
+  );
 }
 
 function normalizeBundlePath(path: string) {

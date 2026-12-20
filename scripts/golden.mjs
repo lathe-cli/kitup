@@ -25,10 +25,7 @@ const ignored = (name) =>
   name.endsWith(".swp") ||
   name.endsWith("~");
 
-export async function runGoldenCases(
-  execute,
-  comparePaths = (a, b) => (a < b ? -1 : a > b ? 1 : 0),
-) {
+export async function runGoldenCases(execute) {
   const { cases } = JSON.parse(
     await readFile(
       join(repo, "testdata/cases/bundled-skill-install.json"),
@@ -79,7 +76,6 @@ export async function runGoldenCases(
             options,
             given,
             bundleDir,
-            comparePaths,
           );
       }
       if (given.metadata)
@@ -210,7 +206,7 @@ async function assertCase(actual, expected) {
   }
 }
 
-async function bundleHash(marker, options, given, bundleDir, comparePaths) {
+async function bundleHash(marker, options, given, bundleDir) {
   let files;
   if (marker === "from-skill-bundle-dir")
     files = await directoryFiles(bundleDir);
@@ -227,7 +223,7 @@ async function bundleHash(marker, options, given, bundleDir, comparePaths) {
   const hash = createHash("sha256");
   for (const file of files
     .filter((file) => !file.path.split("/").some(ignored))
-    .sort((a, b) => comparePaths(a.path, b.path)))
+    .sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))))
     hash.update(file.path).update("\0").update(file.contents).update("\0");
   return `sha256:${hash.digest("hex")}`;
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 func DirectoryBundle(dir string) SkillBundle {
@@ -83,7 +84,7 @@ func validateNormalizedSkill(bundle normalizedSkillBundle) SkillInfo {
 	fields := parseFrontmatter(text[4 : 4+end])
 	name := fields["name"]
 	description := fields["description"]
-	if !isValidSkillName(name) || len(description) < 1 || len(description) > 1024 {
+	if !isValidSkillName(name) || description == "" || utf8.RuneCountInString(description) > 1024 {
 		return SkillInfo{Valid: false, ErrorCode: "invalid-frontmatter"}
 	}
 	return SkillInfo{Valid: true, SkillName: name, Description: description}

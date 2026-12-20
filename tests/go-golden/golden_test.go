@@ -82,7 +82,11 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 		return map[string]any{"resolvedHostIds": hostIDList(selected), "errors": errs}, nil
 	case "validate":
 		info := ValidateSkillBundle(install.SkillBundle)
-		return map[string]any{"valid": info.Valid, "errorCode": info.ErrorCode}, nil
+		result := map[string]any{"valid": info.Valid}
+		if info.ErrorCode != "" {
+			result["errorCode"] = info.ErrorCode
+		}
+		return result, nil
 	case "parse-install-flags":
 		parsed := ParseInstallFlags(InstallFlagValues{
 			Scope: stringValue(opts["scope"]), ScopeSet: boolValue(opts["scopeSet"]) || opts["scope"] != nil,
