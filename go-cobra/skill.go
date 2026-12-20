@@ -38,34 +38,55 @@ func NewSkillCommand(opts Options) *cobra.Command {
 	return cmd
 }
 
+type lifecycleFlags struct {
+	values     kitup.InstallFlagValues
+	jsonOutput bool
+}
+
+func (f *lifecycleFlags) bind(cmd *cobra.Command, opts Options) {
+	f.values.ScopeSet = true
+	cmd.Flags().StringVar(&f.values.Scope, "scope", defaultScope(opts), kitup.InstallUX.ScopeFlag)
+	cmd.Flags().StringArrayVar(&f.values.Agents, "agent", nil, kitup.InstallUX.AgentFlag)
+	cmd.Flags().BoolVar(&f.jsonOutput, "json", false, "Write a structured JSON report")
+}
+
+func (f lifecycleFlags) parse() (kitup.ParsedInstallFlags, error) {
+	parsed := kitup.ParseInstallFlags(f.values)
+	return parsed, kitup.InstallFlagError(parsed.Errors)
+}
+
+func (f lifecycleFlags) status(opts Options, parsed kitup.ParsedInstallFlags) (kitup.StatusOptions, kitup.StatusReport, error) {
+	selected, err := lifecycleAgents(opts, parsed.Scope, parsed.Agents, len(f.values.Agents) > 0)
+	if err != nil {
+		return kitup.StatusOptions{}, kitup.StatusReport{}, err
+	}
+	query := kitup.StatusOptions{
+		BaseOptions: baseOptions(opts),
+		AppID:       opts.AppID,
+		SkillName:   opts.SkillName,
+		Scope:       parsed.Scope,
+		Agents:      selected,
+	}
+	report, err := kitup.StatusBundledSkill(query)
+	return query, report, err
+}
+
 func NewStatusCommand(opts Options) *cobra.Command {
-	scope := defaultScope(opts)
-	var agents []string
-	var jsonOutput bool
+	var flags lifecycleFlags
 	cmd := &cobra.Command{
 		Use:          "status",
 		Short:        "Show bundled Agent Skill status",
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			parsed := kitup.ParseInstallFlags(kitup.InstallFlagValues{Scope: scope, ScopeSet: true, Agents: agents})
-			if err := kitup.InstallFlagError(parsed.Errors); err != nil {
-				return err
-			}
-			selected, err := lifecycleAgents(opts, parsed.Scope, parsed.Agents, len(agents) > 0)
+			parsed, err := flags.parse()
 			if err != nil {
 				return err
 			}
-			report, err := kitup.StatusBundledSkill(kitup.StatusOptions{
-				BaseOptions: baseOptions(opts),
-				AppID:       opts.AppID,
-				SkillName:   opts.SkillName,
-				Scope:       parsed.Scope,
-				Agents:      selected,
-			})
+			_, report, err := flags.status(opts, parsed)
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
+			if flags.jsonOutput {
 				if err := writeJSON(output(cmd, opts), report); err != nil {
 					return err
 				}
@@ -75,48 +96,33 @@ func NewStatusCommand(opts Options) *cobra.Command {
 			return statusReportError(report)
 		},
 	}
-	cmd.Flags().StringVar(&scope, "scope", scope, kitup.InstallUX.ScopeFlag)
-	cmd.Flags().StringArrayVar(&agents, "agent", nil, kitup.InstallUX.AgentFlag)
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Write a structured JSON report")
+	flags.bind(cmd, opts)
 	return cmd
 }
 
 func NewUninstallCommand(opts Options) *cobra.Command {
-	scope := defaultScope(opts)
-	var agents []string
-	var yes bool
-	var jsonOutput bool
+	var flags lifecycleFlags
 	cmd := &cobra.Command{
 		Use:          "uninstall",
 		Short:        "Uninstall bundled Agent Skill",
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			emit := func(report kitup.UninstallReport) error {
-				if jsonOutput {
+				if flags.jsonOutput {
 					return writeJSON(output(cmd, opts), report)
 				}
 				renderUninstallReport(output(cmd, opts), report)
 				return nil
 			}
-			parsed := kitup.ParseInstallFlags(kitup.InstallFlagValues{Scope: scope, ScopeSet: true, Agents: agents, Yes: yes})
-			if err := kitup.InstallFlagError(parsed.Errors); err != nil {
+			parsed, err := flags.parse()
+			if err != nil {
 				return err
 			}
 			in := input(cmd, opts)
 			if !parsed.Yes && !isTTY(in, opts.StdinTTY) {
 				return errors.New("kitup: uninstall requires --yes when stdin is not a TTY")
 			}
-			selected, err := lifecycleAgents(opts, parsed.Scope, parsed.Agents, len(agents) > 0)
-			if err != nil {
-				return err
-			}
-			status, err := kitup.StatusBundledSkill(kitup.StatusOptions{
-				BaseOptions: baseOptions(opts),
-				AppID:       opts.AppID,
-				SkillName:   opts.SkillName,
-				Scope:       parsed.Scope,
-				Agents:      selected,
-			})
+			query, status, err := flags.status(opts, parsed)
 			if err != nil {
 				return err
 			}
@@ -131,10 +137,10 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 				return emit(uninstallReportFromStatus(status))
 			}
 			promptOut := output(cmd, opts)
-			if jsonOutput {
+			if flags.jsonOutput {
 				promptOut = errOutput(cmd, opts)
 			}
-			if !jsonOutput {
+			if !flags.jsonOutput {
 				renderStatusReport(promptOut, status)
 			}
 			if !parsed.Yes {
@@ -144,19 +150,13 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 				}
 				if !confirmed {
 					_, _ = fmt.Fprintln(promptOut, "Uninstall canceled.")
-					if jsonOutput {
+					if flags.jsonOutput {
 						return writeJSON(output(cmd, opts), uninstallReportFromStatus(status))
 					}
 					return nil
 				}
 			}
-			report, err := kitup.UninstallBundledSkill(kitup.UninstallOptions{
-				BaseOptions: baseOptions(opts),
-				AppID:       opts.AppID,
-				SkillName:   opts.SkillName,
-				Scope:       parsed.Scope,
-				Agents:      selected,
-			})
+			report, err := kitup.UninstallBundledSkill(kitup.UninstallOptions(query))
 			if err != nil {
 				return err
 			}
@@ -169,10 +169,8 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&scope, "scope", scope, kitup.InstallUX.ScopeFlag)
-	cmd.Flags().StringArrayVar(&agents, "agent", nil, kitup.InstallUX.AgentFlag)
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip uninstall confirmation")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Write a structured JSON report")
+	flags.bind(cmd, opts)
+	cmd.Flags().BoolVarP(&flags.values.Yes, "yes", "y", false, "Skip uninstall confirmation")
 	return cmd
 }
 
