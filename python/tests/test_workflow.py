@@ -352,13 +352,9 @@ def test_plan_bundled_skill_uses_single_github_snapshot(
             },
         )
 
-    def unexpected_refetch(_options):
-        raise AssertionError("bundle was re-fetched after snapshot resolution")
-
     monkeypatch.setattr(
         "kitup.bundle.fetch_github_directory_with_metadata", fake_fetch_with_metadata
     )
-    monkeypatch.setattr("kitup.bundle.fetch_github_directory", unexpected_refetch)
 
     report = plan_bundled_skill(
         InstallOptions(

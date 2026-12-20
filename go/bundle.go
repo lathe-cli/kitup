@@ -60,7 +60,7 @@ func isValidSkillName(skillName string) bool {
 }
 
 func ValidateSkillBundle(bundle SkillBundle) SkillInfo {
-	normalized, err := readSkillBundle(bundle)
+	normalized, _, err := resolveSkillBundle(bundle)
 	if err != nil {
 		return SkillInfo{Valid: false, ErrorCode: "invalid-skill-bundle"}
 	}
@@ -90,7 +90,7 @@ func validateNormalizedSkill(bundle normalizedSkillBundle) SkillInfo {
 }
 
 func ComputeBundleContentHash(bundle SkillBundle) (string, error) {
-	normalized, err := readSkillBundle(bundle)
+	normalized, _, err := resolveSkillBundle(bundle)
 	if err != nil {
 		return "", err
 	}
@@ -123,12 +123,11 @@ func resolveSkillBundle(bundle SkillBundle) (normalizedSkillBundle, bundleMetada
 	var normalized normalizedSkillBundle
 	var meta bundleMetadata
 	var err error
-	switch bundle.kind {
-	case "github":
+	if bundle.kind == "github" {
 		normalized, meta, err = resolveGitHubBundle(bundle.github)
-	default:
-		normalized, err = readSkillBundle(bundle)
-		meta = bundleMetadata{Source: "bundled"}
+	} else {
+		normalized, err = readLocalBundle(bundle)
+		meta.Source = "bundled"
 	}
 	if err != nil {
 		return normalizedSkillBundle{}, bundleMetadata{}, err
@@ -149,7 +148,7 @@ func resolveSkillBundle(bundle SkillBundle) (normalizedSkillBundle, bundleMetada
 	return normalized, meta, nil
 }
 
-func readSkillBundle(bundle SkillBundle) (normalizedSkillBundle, error) {
+func readLocalBundle(bundle SkillBundle) (normalizedSkillBundle, error) {
 	var files []SkillFile
 	var err error
 	switch bundle.kind {
@@ -162,9 +161,6 @@ func readSkillBundle(bundle SkillBundle) (normalizedSkillBundle, error) {
 		for i := range files {
 			files[i].Contents = bytes.Clone(files[i].Contents)
 		}
-	case "github":
-		normalized, _, err := resolveGitHubBundle(bundle.github)
-		return normalized, err
 	default:
 		return normalizedSkillBundle{}, errors.New("missing skill bundle")
 	}
