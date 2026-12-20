@@ -489,6 +489,7 @@
       "given": {
         "dirs": [
           "$HOME/.rovo/skills",
+          "$HOME/.rovodev",
           "$HOME/.agents/skills"
         ],
         "files": {
@@ -1186,12 +1187,15 @@
           "$HOME/.agents/skills",
           "$HOME/.claude/skills"
         ],
-        "files": {}
+        "files": {
+          "$HOME/.rovodev/config.yml": "{}\n"
+        }
       },
       "expected": {
         "detectedHosts": [
           "codex",
-          "claude-code"
+          "claude-code",
+          "rovodev"
         ],
         "report": {
           "installed": [
@@ -1204,6 +1208,11 @@
               "hostId": "claude-code",
               "skillName": "basic",
               "targetDir": "$HOME/.claude/skills/basic"
+            },
+            {
+              "hostId": "rovodev",
+              "skillName": "basic",
+              "targetDir": "$HOME/.rovodev/skills/basic"
             }
           ],
           "updated": [],
