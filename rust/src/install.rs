@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub fn install_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
-    run_install(&prepare_install(options)?, true)
+    run_install(&prepare_install(options, None)?, true)
 }
 
 pub fn plan_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
-    run_install(&prepare_install(options)?, false)
+    run_install(&prepare_install(options, None)?, false)
 }
 
 pub fn update_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
@@ -42,6 +42,7 @@ fn lifecycle_targets<'a>(
             scope,
             skill_name,
             Some(app_id),
+            None,
             None,
         )?;
         *errors = report_errors(issues);
@@ -115,6 +116,7 @@ pub(crate) struct PreparedInstall {
 
 pub(crate) fn prepare_install(
     options: &InstallOptions,
+    hosts: Option<Vec<Host>>,
 ) -> io::Result<Result<PreparedInstall, Value>> {
     if options.app_id.is_empty() {
         return Ok(Err(json!({ "reason": "invalid-app-id" })));
@@ -149,6 +151,7 @@ pub(crate) fn prepare_install(
         &skill_name,
         Some(&options.app_id),
         Some(&mut refresh_roots),
+        hosts,
     )?;
     Ok(Ok(PreparedInstall {
         github_source: bundle_metadata.github_source,

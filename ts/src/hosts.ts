@@ -122,12 +122,21 @@ export async function resolveHosts(options: {
 export async function detectHosts(
   options: BaseOptions & { scope?: Scope } = {},
 ): Promise<Host[]> {
-  const spec = await loadHostSpec(options.hostsFile);
+  return detectFromHosts(
+    options,
+    (await loadHostSpec(options.hostsFile)).hosts,
+  );
+}
+
+export async function detectFromHosts(
+  options: BaseOptions & { scope?: Scope },
+  hosts: Host[],
+) {
   const home = options.home ?? homedir();
   const cwd = options.cwd ?? process.cwd();
   const detected: Host[] = [];
 
-  for (const host of spec.hosts) {
+  for (const host of hosts) {
     for (const detectPath of host.detect) {
       if (isGenericDetectPath(detectPath)) continue;
       if (await exists(expandHostPath(detectPath, home, cwd))) {
@@ -156,6 +165,7 @@ export async function resolveInstallTargetsForLifecycle(
   options: TargetOptions,
   appId?: string,
   refreshRoots?: Map<string, string>,
+  hosts?: Host[],
 ): Promise<TargetResolution> {
   if (!isValidSkillName(options.skillName)) {
     return {
@@ -165,19 +175,14 @@ export async function resolveInstallTargetsForLifecycle(
     };
   }
 
-  const spec = await loadHostSpec(options.hostsFile);
+  hosts ??= (await loadHostSpec(options.hostsFile)).hosts;
   const home = options.home ?? homedir();
   const cwd = options.cwd ?? process.cwd();
   const agents = options.agents ?? "auto";
-  const resolved =
+  const { hosts: selected, errors }: { hosts: Host[]; errors: TargetError[] } =
     agents === "auto"
-      ? undefined
-      : await resolveHosts({ agents, hosts: spec.hosts });
-  const selected =
-    agents === "auto"
-      ? await detectHosts({ ...options, scope: options.scope })
-      : resolved!.hosts;
-  const errors: TargetError[] = agents === "auto" ? [] : [...resolved!.errors];
+      ? { hosts: await detectFromHosts(options, hosts), errors: [] }
+      : await resolveHosts({ agents, hosts });
   const byTarget = new Map<string, TargetGroup>();
 
   for (const host of selected) {

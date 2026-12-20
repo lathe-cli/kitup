@@ -25,7 +25,7 @@ func lifecycleTargets(opts StatusOptions) (iter.Seq2[InstalledTarget, string], [
 		errs = []map[string]any{{"reason": "invalid-app-id"}}
 	} else {
 		var err error
-		targets, errs, _, err = resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil)
+		targets, errs, _, err = resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil, nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -87,7 +87,7 @@ func StatusBundledSkill(opts StatusOptions) (StatusReport, error) {
 }
 
 func installOrPlan(opts InstallOptions, write bool) (InstallReport, error) {
-	prepared, err := prepareInstall(opts)
+	prepared, err := prepareInstall(opts, nil)
 	if err != nil {
 		return InstallReport{}, err
 	}
@@ -104,7 +104,7 @@ type preparedInstall struct {
 	explicit, force bool
 }
 
-func prepareInstall(opts InstallOptions) (preparedInstall, error) {
+func prepareInstall(opts InstallOptions, hosts []Host) (preparedInstall, error) {
 	if opts.AppID == "" {
 		return preparedInstall{errors: []map[string]any{{"reason": "invalid-app-id"}}}, nil
 	}
@@ -122,7 +122,7 @@ func prepareInstall(opts InstallOptions) (preparedInstall, error) {
 	}
 	hash := contentHash(bundle)
 	refreshRoots := map[string]string{}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName, opts.AppID, refreshRoots)
+	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName, opts.AppID, refreshRoots, hosts)
 	if err != nil {
 		return preparedInstall{}, err
 	}

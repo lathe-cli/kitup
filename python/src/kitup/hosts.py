@@ -115,13 +115,15 @@ def resolve_hosts(
 
 
 def detect_hosts(options: BaseOptions, scope: Scope | None = None) -> list[Host]:
-    spec = load_host_spec(options.hosts_file)
+    return _detect_hosts(options, scope, load_host_spec(options.hosts_file).hosts)
+
+
+def _detect_hosts(
+    options: BaseOptions, scope: Scope | None, hosts: list[Host]
+) -> list[Host]:
     home = Path(options.home).expanduser() if options.home else Path.home()
     cwd = Path(options.cwd) if options.cwd else Path.cwd()
-    detected: list[Host] = []
-    for host in spec.hosts:
-        if _detect_path_exists(host, home=home, cwd=cwd):
-            detected.append(host)
+    detected = [host for host in hosts if _detect_path_exists(host, home=home, cwd=cwd)]
 
     if scope is not None:
         detected.sort(
@@ -234,20 +236,22 @@ def _resolve_install_targets_with_errors(
     scope: Scope,
     skill_name: str,
     *,
+    hosts: list[Host] | None = None,
     app_id: str | None = None,
     refresh_roots: dict[Path, Path] | None = None,
 ) -> tuple[list[TargetGroup], list[TargetError]]:
     if not is_valid_skill_name(skill_name):
         return [], [TargetError(reason="invalid-skill-name", skill_name=skill_name)]
 
-    spec = load_host_spec(options.hosts_file)
+    if hosts is None:
+        hosts = load_host_spec(options.hosts_file).hosts
     home = Path(options.home).expanduser() if options.home else Path.home()
     cwd = Path(options.cwd) if options.cwd else Path.cwd()
     if agents in (None, "auto"):
-        selected = detect_hosts(options, scope)
+        selected = _detect_hosts(options, scope, hosts)
         errors: list[TargetError] = []
     else:
-        selected, resolution_errors = resolve_hosts(agents, spec.hosts)
+        selected, resolution_errors = resolve_hosts(agents, hosts)
         errors = [
             TargetError(reason=error["reason"], agent=error["agent"])
             for error in resolution_errors

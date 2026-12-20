@@ -173,14 +173,16 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 	if err != nil {
 		return InstallWorkflowReport{}, err
 	}
+	var hosts []Host
 	if len(selection.Errors) == 0 {
-		selection, err = ResolveInstallSelection(InstallSelectionOptions{
-			BaseOptions: opts.BaseOptions, Scope: scope, Agents: opts.Agents,
-			Yes: opts.Yes, StdinTTY: opts.StdinTTY, CurrentAgent: opts.CurrentAgent,
-		})
+		hosts, err = LoadHostSpec(opts.HostsFile)
 		if err != nil {
 			return InstallWorkflowReport{}, err
 		}
+		selection = selectHosts(InstallSelectionOptions{
+			BaseOptions: opts.BaseOptions, Scope: scope, Agents: opts.Agents,
+			Yes: opts.Yes, StdinTTY: opts.StdinTTY, CurrentAgent: opts.CurrentAgent,
+		}, hosts)
 	}
 	result := InstallWorkflowReport{Selection: selection, Scope: scope, Plan: emptyInstallReport(nil), Report: emptyInstallReport(nil), DryRun: opts.DryRun}
 	if selection.Action == "error" {
@@ -188,10 +190,6 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		return result, nil
 	}
 	if selection.Action == "select-agents" {
-		hosts, err := LoadHostSpec(opts.HostsFile)
-		if err != nil {
-			return InstallWorkflowReport{}, err
-		}
 		selected, err := promptAgentSelection(reader, out, selection, hosts)
 		if err != nil {
 			return InstallWorkflowReport{}, err
@@ -205,7 +203,7 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 	installOpts := opts.InstallOptions
 	installOpts.Agents = ExplicitAgents(result.Selection.SelectedHostIDs...)
 	installOpts.Scope = scope
-	prepared, err := prepareInstall(installOpts)
+	prepared, err := prepareInstall(installOpts, hosts)
 	if err != nil {
 		return InstallWorkflowReport{}, err
 	}

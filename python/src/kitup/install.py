@@ -25,6 +25,7 @@ from .bundle import (
 from .hosts import _resolve_install_targets_with_errors
 from .types import (
     BundleFile,
+    Host,
     InstalledMetadata,
     InstalledTarget,
     InstallOptions,
@@ -119,7 +120,9 @@ class _PreparedInstall:
     github_source: str | None
 
 
-def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallReport:
+def _prepare_install(
+    options: InstallOptions, hosts: list[Host] | None = None
+) -> _PreparedInstall | InstallReport:
     if not options.app_id:
         return InstallReport(errors=[TargetError(reason="invalid-app-id")])
     try:
@@ -151,6 +154,7 @@ def _prepare_install(options: InstallOptions) -> _PreparedInstall | InstallRepor
         options.agents,
         options.scope,
         info.skill_name,
+        hosts=hosts,
         refresh_roots=refresh_roots,
         app_id=options.app_id,
     )

@@ -111,6 +111,10 @@ func DetectHosts(opts BaseOptions, scope Scope) ([]Host, error) {
 		return nil, err
 	}
 	home, cwd := defaults(opts)
+	return detectHosts(hosts, scope, home, cwd), nil
+}
+
+func detectHosts(hosts []Host, scope Scope, home, cwd string) []Host {
 	detected := []Host{}
 	for _, host := range hosts {
 		for _, path := range host.Detect {
@@ -124,7 +128,7 @@ func DetectHosts(opts BaseOptions, scope Scope) ([]Host, error) {
 		}
 	}
 	if scope == "" {
-		return detected, nil
+		return detected
 	}
 	sort.Slice(detected, func(i, j int) bool {
 		a := canonicalScopePath(detected[i], scope, home, cwd)
@@ -134,7 +138,7 @@ func DetectHosts(opts BaseOptions, scope Scope) ([]Host, error) {
 		}
 		return a < b
 	})
-	return detected, nil
+	return detected
 }
 
 func ResolveInstallSelection(opts InstallSelectionOptions) (InstallSelection, error) {
@@ -142,73 +146,66 @@ func ResolveInstallSelection(opts InstallSelectionOptions) (InstallSelection, er
 	if err != nil {
 		return InstallSelection{}, err
 	}
+	return selectHosts(opts, hosts), nil
+}
+
+func selectHosts(opts InstallSelectionOptions, hosts []Host) InstallSelection {
 	explicitAgents := opts.Agents.Kind != "" && opts.Agents.Kind != "auto"
 	if opts.CurrentAgent != "" && !explicitAgents {
 		selected, errs := ResolveHosts(ExplicitAgents(opts.CurrentAgent), hosts)
 		selected = addUniversalHost(selected, hosts)
-		return installSelection(hostIDList(selected), nil, !opts.Yes && opts.StdinTTY, errs), nil
+		return installSelection(hostIDList(selected), nil, !opts.Yes && opts.StdinTTY, errs)
 	}
 	if explicitAgents {
-		if opts.Agents.Kind == "*" {
-			return installSelection(hostIDList(hosts), nil, !opts.Yes && opts.StdinTTY, nil), nil
-		}
 		selected, errs := ResolveHosts(opts.Agents, hosts)
 		if len(errs) > 0 {
-			return errorSelection(errs, nil), nil
+			return errorSelection(errs, nil)
 		}
-		return installSelection(hostIDList(selected), nil, !opts.Yes && opts.StdinTTY, nil), nil
+		return installSelection(hostIDList(selected), nil, !opts.Yes && opts.StdinTTY, nil)
 	}
-	detected, err := DetectHosts(opts.BaseOptions, opts.Scope)
-	if err != nil {
-		return InstallSelection{}, err
-	}
+	home, cwd := defaults(opts.BaseOptions)
+	detected := detectHosts(hosts, opts.Scope, home, cwd)
 	detectedIDs := hostIDList(detected)
 	if !opts.StdinTTY && !opts.Yes {
-		return errorSelection([]map[string]any{{"reason": "agent-selection-required"}}, detectedIDs), nil
+		return errorSelection([]map[string]any{{"reason": "agent-selection-required"}}, detectedIDs)
 	}
 	if opts.Yes {
 		if len(detected) == 0 {
-			return errorSelection([]map[string]any{{"reason": "no-detected-hosts"}}, detectedIDs), nil
+			return errorSelection([]map[string]any{{"reason": "no-detected-hosts"}}, detectedIDs)
 		}
-		return installSelection(detectedIDs, detectedIDs, false, nil), nil
+		return installSelection(detectedIDs, detectedIDs, false, nil)
 	}
 	if len(detected) == 0 {
-		return selectAgentsSelection(hostIDList(hosts), detectedIDs, []string{}), nil
+		return selectAgentsSelection(hostIDList(hosts), detectedIDs)
 	}
 	if len(detected) == 1 {
-		return installSelection(detectedIDs, detectedIDs, true, nil), nil
+		return installSelection(detectedIDs, detectedIDs, true, nil)
 	}
-	return selectAgentsSelection(detectedIDs, detectedIDs, []string{}), nil
+	return selectAgentsSelection(detectedIDs, detectedIDs)
 }
 
 func ResolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName string) ([]TargetGroup, []map[string]any, []string, error) {
-	return resolveInstallTargets(opts, agents, scope, skillName, "", nil)
+	return resolveInstallTargets(opts, agents, scope, skillName, "", nil, nil)
 }
 
-func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, appID string, refreshRoots map[string]string) ([]TargetGroup, []map[string]any, []string, error) {
+func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, appID string, refreshRoots map[string]string, hosts []Host) ([]TargetGroup, []map[string]any, []string, error) {
 	if !isValidSkillName(skillName) {
 		return nil, []map[string]any{{
 			"skillName": skillName,
 			"reason":    "invalid-skill-name",
 		}}, nil, nil
 	}
-	hosts, err := LoadHostSpec(opts.HostsFile)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	home, cwd := defaults(opts)
-	if agents.Kind == "" {
-		agents = AutoAgents()
-	}
-	selected := []Host{}
-	errs := []map[string]any{}
-	if agents.Kind == "auto" {
-		selected, err = DetectHosts(opts, scope)
+	if hosts == nil {
+		var err error
+		hosts, err = LoadHostSpec(opts.HostsFile)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-	} else {
-		selected, errs = ResolveHosts(agents, hosts)
+	}
+	home, cwd := defaults(opts)
+	selected, errs := ResolveHosts(agents, hosts)
+	if agents.Kind == "" || agents.Kind == "auto" {
+		selected = detectHosts(hosts, scope, home, cwd)
 	}
 	byTarget := map[string]*TargetGroup{}
 	for _, host := range selected {
@@ -298,8 +295,8 @@ func installSelection(selectedHostIDs, detectedHostIDs []string, needsConfirmati
 	return InstallSelection{Action: action, SelectedHostIDs: selectedHostIDs, CandidateHostIDs: []string{}, DetectedHostIDs: detectedHostIDs, NeedsConfirmation: needsConfirmation, Errors: errs}
 }
 
-func selectAgentsSelection(candidateHostIDs, detectedHostIDs, selectedHostIDs []string) InstallSelection {
-	return InstallSelection{Action: "select-agents", SelectedHostIDs: selectedHostIDs, CandidateHostIDs: candidateHostIDs, DetectedHostIDs: detectedHostIDs, NeedsConfirmation: true, Errors: []map[string]any{}}
+func selectAgentsSelection(candidateHostIDs, detectedHostIDs []string) InstallSelection {
+	return InstallSelection{Action: "select-agents", SelectedHostIDs: []string{}, CandidateHostIDs: candidateHostIDs, DetectedHostIDs: detectedHostIDs, NeedsConfirmation: true, Errors: []map[string]any{}}
 }
 
 func errorSelection(errs []map[string]any, detectedHostIDs []string) InstallSelection {

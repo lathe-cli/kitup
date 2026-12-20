@@ -4,10 +4,11 @@ from dataclasses import replace
 import sys
 from typing import Iterable
 
-from .hosts import detect_hosts, load_host_spec, resolve_hosts
+from .hosts import _detect_hosts, load_host_spec, resolve_hosts
 from .install import _PreparedInstall, _prepare_install, _run_install
 from .types import (
     INSTALL_UX,
+    Host,
     InstallReport,
     InstallSelection,
     InstallSelectionOptions,
@@ -71,13 +72,18 @@ def parse_install_flags(flags: dict[str, object]) -> ParsedInstallFlags:
 
 
 def resolve_install_selection(options: InstallSelectionOptions) -> InstallSelection:
-    spec = load_host_spec(options.base.hosts_file)
+    return _select_hosts(options, load_host_spec(options.base.hosts_file).hosts)
+
+
+def _select_hosts(
+    options: InstallSelectionOptions, hosts: list[Host]
+) -> InstallSelection:
     stdin_tty = options.stdin_tty
     explicit_agents = options.agents not in (None, "auto")
 
     if options.current_agent and not explicit_agents:
-        selected, errors = resolve_hosts([options.current_agent], spec.hosts)
-        selected = _add_universal_host(selected, spec.hosts)
+        selected, errors = resolve_hosts([options.current_agent], hosts)
+        selected = _add_universal_host(selected, hosts)
         return _install_selection(
             [host.id for host in selected],
             [],
@@ -86,7 +92,7 @@ def resolve_install_selection(options: InstallSelectionOptions) -> InstallSelect
         )
 
     if explicit_agents:
-        selected, errors = resolve_hosts(options.agents, spec.hosts)
+        selected, errors = resolve_hosts(options.agents, hosts)
         if errors:
             return _error_selection(errors, [])
         return _install_selection(
@@ -95,7 +101,7 @@ def resolve_install_selection(options: InstallSelectionOptions) -> InstallSelect
             stdin_tty and not options.yes,
         )
 
-    detected = detect_hosts(options.base, scope=options.scope)
+    detected = _detect_hosts(options.base, options.scope, hosts)
     detected_host_ids = [host.id for host in detected]
 
     if not stdin_tty and not options.yes:
@@ -111,7 +117,7 @@ def resolve_install_selection(options: InstallSelectionOptions) -> InstallSelect
     return InstallSelection(
         action="select-agents",
         selected_host_ids=[],
-        candidate_host_ids=detected_host_ids or [host.id for host in spec.hosts],
+        candidate_host_ids=detected_host_ids or [host.id for host in hosts],
         detected_host_ids=detected_host_ids,
         needs_confirmation=True,
         errors=[],
@@ -172,7 +178,8 @@ def run_bundled_skill_install_with_io(
     writer = _OutputWriter(output)
     scope, selection = _resolve_workflow_scope(reader, writer, options)
     if selection is None:
-        selection = resolve_install_selection(
+        hosts = load_host_spec(options.install.base.hosts_file).hosts
+        selection = _select_hosts(
             InstallSelectionOptions(
                 base=options.install.base,
                 scope=scope,
@@ -180,7 +187,8 @@ def run_bundled_skill_install_with_io(
                 yes=options.yes,
                 stdin_tty=options.stdin_tty,
                 current_agent=options.current_agent,
-            )
+            ),
+            hosts,
         )
     result = InstallWorkflowReport(
         selection=selection,
@@ -194,7 +202,6 @@ def run_bundled_skill_install_with_io(
         _render_selection_errors(writer, selection)
         return result
     if selection.action == "select-agents":
-        hosts = load_host_spec(options.install.base.hosts_file).hosts
         selected = _prompt_agent_selection(reader, writer, selection, hosts)
         selection = _install_selection(
             selected, selection.detected_host_ids, options.stdin_tty and not options.yes
@@ -207,7 +214,7 @@ def run_bundled_skill_install_with_io(
     install_options = replace(
         options.install, scope=scope, agents=selection.selected_host_ids
     )
-    prepared = _prepare_install(install_options)
+    prepared = _prepare_install(install_options, hosts)
     plan = _run_install(prepared, write=False)
     result.plan = result.report = plan
     if not (plan.installed or plan.updated or plan.conflicts or plan.errors):
