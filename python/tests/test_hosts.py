@@ -6,8 +6,9 @@ from kitup import detect_hosts, load_host_spec, resolve_hosts
 def test_load_host_spec_uses_baked_default_when_no_override():
     spec = load_host_spec()
     assert spec.schema_version == 1
-    assert len(spec.hosts) == 82
-    assert spec.hosts[0].id == "adal"
+    assert spec == load_host_spec(
+        str(Path(__file__).resolve().parents[2] / "spec/hosts.json")
+    )
 
 
 def test_resolve_hosts_maps_kimi_alias_to_canonical_id():

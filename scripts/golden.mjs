@@ -35,6 +35,9 @@ export async function runGoldenCases(
       "utf8",
     ),
   );
+  const allHostIds = cases.find(
+    (item) => item.id === "all-supported-hosts-load",
+  ).expected.resolvedHostIds;
   const root = await mkdtemp(join(tmpdir(), "kitup-golden-"));
   const servers = [];
   const previousEnv = githubEnv.map((key) => process.env[key]);
@@ -47,6 +50,10 @@ export async function runGoldenCases(
       await mkdir(home, { recursive: true });
       await mkdir(cwd, { recursive: true });
       const { options, given, expected } = expand(testCase, home, cwd);
+      for (const key of ["selectedHostIds", "candidateHostIds"]) {
+        if (expected.selection?.[key] === "*")
+          expected.selection[key] = allHostIds;
+      }
       options.home = home;
       options.cwd = cwd;
       options.hostsFile = resolve(repo, options.hostsFile ?? "spec/hosts.json");
@@ -151,8 +158,7 @@ export async function runGoldenCases(
 async function assertCase(actual, expected) {
   assert.equal(actual.threw ?? false, expected.throws ?? false, actual.error);
   for (const key of [
-    "count",
-    "hostIds",
+    "selection",
     "resolvedHostIds",
     "errors",
     "valid",
@@ -167,18 +173,6 @@ async function assertCase(actual, expected) {
   }
   if ("valid" in expected)
     assert.equal(actual.errorCode ?? null, expected.errorCode ?? null);
-  if (expected.selection) {
-    const selection = { ...actual.selection };
-    const wanted = { ...expected.selection };
-    for (const key of ["selected", "candidate"]) {
-      if (`${key}Count` in wanted) {
-        assert.equal(selection[`${key}HostIds`].length, wanted[`${key}Count`]);
-        delete selection[`${key}HostIds`];
-        delete wanted[`${key}Count`];
-      }
-    }
-    assert.deepEqual(selection, wanted);
-  }
   for (const [key, value] of Object.entries(expected.workflow ?? {}))
     assert.deepEqual(actual.workflow[key], value, `workflow.${key}`);
   for (const text of expected.outputContains ?? [])

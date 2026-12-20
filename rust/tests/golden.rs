@@ -72,7 +72,6 @@ fn dispatch(request: &Value) -> io::Result<Value> {
             let hosts_file = PathBuf::from(request["given"]["hostsFile"].as_str().unwrap());
             let (hosts, errors) = resolve_hosts(&agents, &load_host_spec(Some(&hosts_file))?);
             json!({
-                "count": hosts.len(), "hostIds": host_ids(&hosts),
                 "resolvedHostIds": host_ids(&hosts), "errors": errors,
             })
         }

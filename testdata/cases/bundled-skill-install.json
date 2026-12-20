@@ -13,8 +13,7 @@
         "hostsFile": "spec/hosts.json"
       },
       "expected": {
-        "count": 82,
-        "hostIds": [
+        "resolvedHostIds": [
           "adal",
           "aider-desk",
           "amp",
@@ -2562,7 +2561,7 @@
       "expected": {
         "selection": {
           "action": "install",
-          "selectedCount": 82,
+          "selectedHostIds": "*",
           "candidateHostIds": [],
           "detectedHostIds": [],
           "needsConfirmation": false,
@@ -2780,7 +2779,7 @@
         "selection": {
           "action": "select-agents",
           "selectedHostIds": [],
-          "candidateCount": 82,
+          "candidateHostIds": "*",
           "detectedHostIds": [],
           "needsConfirmation": true,
           "errors": []

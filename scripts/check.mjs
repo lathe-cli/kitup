@@ -180,11 +180,7 @@ function validateCases(cases, hosts) {
   );
   assert(allHostsCase, "missing all-supported-hosts-load case");
   assert(
-    allHostsCase.expected.count === hosts.length,
-    "all-supported-hosts-load count drifted",
-  );
-  assert(
-    JSON.stringify(allHostsCase.expected.hostIds) ===
+    JSON.stringify(allHostsCase.expected.resolvedHostIds) ===
       JSON.stringify(hosts.map((host) => host.id)),
     "all-supported-hosts-load hostIds drifted",
   );

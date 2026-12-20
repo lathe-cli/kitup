@@ -33,8 +33,6 @@ await runGoldenCases(
         });
         const hostIds = result.hosts.map((host) => host.id);
         return {
-          count: hostIds.length,
-          hostIds,
           resolvedHostIds: hostIds,
           errors: result.errors,
         };

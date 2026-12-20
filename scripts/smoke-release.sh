@@ -2,6 +2,8 @@
 set -eu
 
 version="${1:?usage: scripts/smoke-release.sh <version>}"
+expected=$(git -C "$(dirname "$0")" show "refs/tags/v$version:spec/hosts.json" |
+	node -p 'JSON.parse(require("node:fs").readFileSync(0)).hosts.length')
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
@@ -19,27 +21,35 @@ retry() {
 	done
 }
 
+check_hosts() {
+	actual=$("$@") || return 1
+	if [ "$actual" != "$expected" ]; then
+		echo "$name: expected $expected hosts, got $actual" >&2
+		return 1
+	fi
+	echo "$name ok: $actual"
+}
+
 smoke_npm() {
 	dir="$(mktemp -d "$tmp/npm.XXXXXX")"
 	cd "$dir"
 	npm init -y >/dev/null
 	npm install "@kitup/sdk@$version" >/dev/null
-	node --input-type=module -e 'import { loadHostSpec } from "@kitup/sdk"; const spec = await loadHostSpec(); if (spec.hosts.length !== 82) throw new Error(`expected 82 hosts, got ${spec.hosts.length}`); console.log(`npm ok: ${spec.hosts.length}`);'
+	check_hosts node --input-type=module -e 'import { loadHostSpec } from "@kitup/sdk"; console.log((await loadHostSpec()).hosts.length)'
 }
 
 smoke_rust() {
 	dir="$(mktemp -d "$tmp/rust.XXXXXX")"
 	cargo init --quiet --bin --name kitup-release-smoke "$dir"
 	cd "$dir"
-	printf '\nkitup = "%s"\n' "$version" >> Cargo.toml
+	printf '\nkitup = "=%s"\n' "$version" >> Cargo.toml
 	cat > src/main.rs <<'RS'
 fn main() {
     let hosts = kitup::load_host_spec(None).expect("load host spec");
-    assert_eq!(hosts.len(), 82);
-    println!("rust ok: {}", hosts.len());
+    println!("{}", hosts.len());
 }
 RS
-	cargo run --quiet
+	check_hosts cargo run --quiet
 }
 
 smoke_go() {
@@ -61,13 +71,10 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	if len(hosts) != 82 {
-		panic(fmt.Sprintf("expected 82 hosts, got %d", len(hosts)))
-	}
-	fmt.Printf("go ok: %d\n", len(hosts))
+	fmt.Println(len(hosts))
 }
 GO
-	go run .
+	check_hosts go run .
 }
 
 smoke_go_cobra() {
@@ -100,12 +107,10 @@ GO
 smoke_python() {
 	dir="$(mktemp -d "$tmp/python.XXXXXX")"
 	cd "$dir"
-	uv run --with "kitup-sdk==$version" python - <<'PY'
+	check_hosts uv run --with "kitup-sdk==$version" python - <<'PY'
 from kitup import load_host_spec
 
-spec = load_host_spec()
-assert len(spec.hosts) == 82
-print(f"python ok: {len(spec.hosts)}")
+print(len(load_host_spec().hosts))
 PY
 }
 
