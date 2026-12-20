@@ -65,7 +65,7 @@ This validates the shared spec, fixtures, generated host constants, standalone G
 
 `scripts/golden.mjs` owns golden fixture preparation, the local GitHub server, and result and filesystem assertions. Each language's golden test invokes its native SDK and returns structured results. These repository tests require Node.js 24; the published Go, Rust, and Python SDKs do not require Node.js.
 
-The harness retains each SDK's existing hash order: TypeScript uses `localeCompare`, while Go, Rust, and Python use lexical order. It verifies each implementation against that order; this does not establish identical hashes across languages.
+The harness checks all four SDKs against the same UTF-8 byte order for relative paths. The embedded bundle case pins the expected hash so a change to the harness cannot silently change the contract.
 
 ## Host Adapter Changes
 

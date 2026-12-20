@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type {
+  Host,
   InstallOptions,
   InstallReport,
   UninstallOptions,
@@ -43,7 +44,7 @@ export async function planBundledSkill(
   return runInstall(await prepareInstall(options), false);
 }
 
-export async function prepareInstall(options: InstallOptions) {
+export async function prepareInstall(options: InstallOptions, hosts?: Host[]) {
   if (!options.appId) return emptyInstallReport([{ reason: "invalid-app-id" }]);
 
   const cwd = options.cwd ?? process.cwd();
@@ -74,6 +75,7 @@ export async function prepareInstall(options: InstallOptions) {
     { ...options, skillName: skill.skillName },
     options.appId,
     refreshRoots,
+    hosts,
   );
   const expectedMetadata = installedMetadata(
     options.appId,

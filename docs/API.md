@@ -375,6 +375,10 @@ Install options use the same concepts across languages:
 - `force`: overwrite unmanaged or different-owner target directories instead of reporting conflicts
 - `home`, `cwd`, `hostsFile`: optional test and embedding overrides
 
+The `description` in `SKILL.md` must contain 1 to 1,024 Unicode code points after trimming.
+
+The SDKs sort relative paths by UTF-8 byte order before hashing. An existing TypeScript installation may update once if its previous path order differed. As with any update, this replaces the installed files.
+
 Bundle file paths must use root-relative POSIX paths. SDKs reject empty paths, absolute paths, `..`, duplicate files, and backslash paths. SDKs exclude `.kitup.json`, `.git`, `.DS_Store`, swap files, and editor backups before validation, hashing, and copy.
 
 The first non-local bundle constructor is GitHub only:

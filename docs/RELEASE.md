@@ -123,7 +123,7 @@ Do not delete, recreate, or move an existing release tag. If authentication fail
 
 ## Smoke Check
 
-Run the public install smoke check manually with:
+The smoke check reads the expected host count from the local Git tag for the release. Fetch the tag before you run the check manually.
 
 ```bash
 scripts/smoke-release.sh X.Y.Z

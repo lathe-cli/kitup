@@ -1,6 +1,6 @@
 use crate::hosts::{
-    error_selection, host_ids, hosts_by_id, install_selection, load_host_spec,
-    resolve_install_selection, scope_text,
+    error_selection, host_ids, hosts_by_id, install_selection, load_host_spec, scope_text,
+    select_hosts,
 };
 use crate::install::{prepare_install, run_install, PreparedInstall};
 use crate::types::*;
@@ -176,16 +176,23 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
     output: &mut W,
 ) -> io::Result<InstallWorkflowReport> {
     let (scope, scope_error) = resolve_workflow_scope(input, output, options)?;
-    let selection = match scope_error {
-        Some(error) => error,
-        None => resolve_install_selection(&InstallSelectionOptions {
-            base: options.install.base.clone(),
-            scope,
-            agents: Some(options.install.agents.clone()),
-            yes: options.yes,
-            stdin_tty: options.stdin_tty,
-            current_agent: options.current_agent.clone(),
-        })?,
+    let (selection, hosts) = match scope_error {
+        Some(error) => (error, vec![]),
+        None => {
+            let hosts = load_host_spec(options.install.base.hosts_file.as_deref())?;
+            let selection = select_hosts(
+                &InstallSelectionOptions {
+                    base: options.install.base.clone(),
+                    scope,
+                    agents: Some(options.install.agents.clone()),
+                    yes: options.yes,
+                    stdin_tty: options.stdin_tty,
+                    current_agent: options.current_agent.clone(),
+                },
+                &hosts,
+            )?;
+            (selection, hosts)
+        }
     };
     let mut workflow = InstallWorkflowReport {
         selection,
@@ -200,7 +207,6 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
         return Ok(workflow);
     }
     if workflow.selection.action == "select-agents" {
-        let hosts = load_host_spec(options.install.base.hosts_file.as_deref())?;
         let selected = prompt_agent_selection(input, output, &workflow.selection, &hosts)?;
         workflow.selection = install_selection(
             selected,
@@ -216,7 +222,7 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
     let mut install = options.install.clone();
     install.agents = AgentSelector::Explicit(workflow.selection.selected_host_ids.clone());
     install.scope = scope.unwrap();
-    let prepared = prepare_install(&install)?;
+    let prepared = prepare_install(&install, Some(hosts))?;
     workflow.plan = run_install(&prepared, false)?;
     workflow.report = workflow.plan.clone();
     let plan = &workflow.plan;

@@ -40,7 +40,7 @@ def run_case(request):
             values["agents"], sdk.load_host_spec(request["given"]["hostsFile"]).hosts
         )
         ids = [host.id for host in hosts]
-        return dict(count=len(ids), hostIds=ids, resolvedHostIds=ids, errors=errors)
+        return dict(resolvedHostIds=ids, errors=errors)
     if operation == "validate":
         result = sdk.validate_skill_bundle(bundle(values))
         return dict(valid=result.valid, errorCode=result.error_code)

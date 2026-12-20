@@ -11,7 +11,7 @@ try:
 except ImportError:
     from importlib.abc import Traversable
 
-from ._github import fetch_github_directory, fetch_github_directory_with_metadata
+from ._github import fetch_github_directory_with_metadata
 from ._metadata import is_valid_skill_name, _metadata_text, _metadata_provenance
 from ._paths import normalize_bundle_path, resolve_path, skip_name
 from .types import (
@@ -148,15 +148,7 @@ def compute_normalized_bundle_content_hash(normalized: NormalizedSkillBundle) ->
 def normalize_skill_bundle(
     bundle: SkillBundle, cwd: str | None = None
 ) -> NormalizedSkillBundle:
-    if isinstance(bundle, DirectoryBundle):
-        return normalize_directory_bundle(bundle.path, cwd=cwd)
-    if isinstance(bundle, FilesBundle):
-        return normalize_files_bundle(bundle.files)
-    if isinstance(bundle, GitHubBundle):
-        return normalize_files_bundle(fetch_github_directory(bundle.options))
-    if isinstance(bundle, MetadataBundle):
-        return normalize_skill_bundle(bundle.bundle, cwd=cwd)
-    raise KitupError(f"unsupported bundle: {type(bundle)!r}")
+    return _resolve_bundle_and_metadata(bundle, cwd=cwd)[0]
 
 
 def normalize_directory_bundle(
@@ -238,7 +230,7 @@ def _parse_frontmatter(content: str) -> dict[str, str]:
 
 def _resolve_bundle_and_metadata(
     skill_bundle: object, *, cwd: str | None
-) -> tuple[object, dict[str, object]]:
+) -> tuple[NormalizedSkillBundle, dict[str, object]]:
     if isinstance(skill_bundle, MetadataBundle):
         normalized, metadata = _resolve_bundle_and_metadata(
             skill_bundle.bundle, cwd=cwd
@@ -268,7 +260,7 @@ def _resolve_bundle_and_metadata(
     if isinstance(skill_bundle, GitHubBundle):
         files, metadata = fetch_github_directory_with_metadata(skill_bundle.options)
         return normalize_files_bundle(files), metadata
-    raise TypeError(f"unsupported bundle: {type(skill_bundle)!r}")
+    raise KitupError(f"unsupported bundle: {type(skill_bundle)!r}")
 
 
 def _is_github_bundle(skill_bundle: object) -> bool:

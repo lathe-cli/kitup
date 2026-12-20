@@ -180,11 +180,7 @@ function validateCases(cases, hosts) {
   );
   assert(allHostsCase, "missing all-supported-hosts-load case");
   assert(
-    allHostsCase.expected.count === hosts.length,
-    "all-supported-hosts-load count drifted",
-  );
-  assert(
-    JSON.stringify(allHostsCase.expected.hostIds) ===
+    JSON.stringify(allHostsCase.expected.resolvedHostIds) ===
       JSON.stringify(hosts.map((host) => host.id)),
     "all-supported-hosts-load hostIds drifted",
   );
@@ -234,6 +230,8 @@ function validateCases(cases, hosts) {
     "invalid-frontmatter",
     "nested-resources-copied",
     "embedded-skill-source",
+    "description-1024-code-points",
+    "description-1025-code-points",
     "workflow-explicit-agent",
     "workflow-agent-star",
     "workflow-scope-prompt-before-agent",
@@ -278,7 +276,7 @@ function validateFixtures() {
   );
   assert(/^name: basic$/m.test(skill), "basic skill name mismatch");
   assert(
-    /^description: .{1,1024}$/m.test(skill),
+    /^description: .{1,1024}$/mu.test(skill),
     "basic skill description missing",
   );
   readJson("testdata/skills/basic/assets/template.json");

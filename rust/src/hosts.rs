@@ -112,31 +112,44 @@ pub fn resolve_hosts(agents: &AgentSelector, hosts: &[Host]) -> (Vec<Host>, Vec<
 pub fn detect_hosts(options: &BaseOptions, scope: Option<Scope>) -> io::Result<Vec<Host>> {
     let hosts = load_host_spec(options.hosts_file.as_deref())?;
     let (home, cwd) = defaults(options)?;
+    Ok(detect_from_hosts(&hosts, scope, &home, &cwd))
+}
+
+fn detect_from_hosts(hosts: &[Host], scope: Option<Scope>, home: &Path, cwd: &Path) -> Vec<Host> {
     let mut detected = Vec::new();
     for host in hosts {
-        if host.detect.iter().any(|path| {
-            !is_generic_detect_path(path) && expand_host_path(path, &home, &cwd).exists()
-        }) {
-            detected.push(host);
+        if host
+            .detect
+            .iter()
+            .any(|path| !is_generic_detect_path(path) && expand_host_path(path, home, cwd).exists())
+        {
+            detected.push(host.clone());
         }
     }
     if let Some(scope) = scope {
         detected.sort_by(|a, b| {
-            let left = canonical_scope_path(a, scope, &home, &cwd).unwrap_or_default();
-            let right = canonical_scope_path(b, scope, &home, &cwd).unwrap_or_default();
+            let left = canonical_scope_path(a, scope, home, cwd).unwrap_or_default();
+            let right = canonical_scope_path(b, scope, home, cwd).unwrap_or_default();
             left.cmp(&right).then_with(|| a.id.cmp(&b.id))
         });
     }
-    Ok(detected)
+    detected
 }
 
 pub fn resolve_install_selection(
     options: &InstallSelectionOptions,
 ) -> io::Result<InstallSelection> {
     let hosts = load_host_spec(options.base.hosts_file.as_deref())?;
+    select_hosts(options, &hosts)
+}
+
+pub(crate) fn select_hosts(
+    options: &InstallSelectionOptions,
+    hosts: &[Host],
+) -> io::Result<InstallSelection> {
     let confirm = !options.yes && options.stdin_tty;
     if let Some(agents @ (AgentSelector::All | AgentSelector::Explicit(_))) = &options.agents {
-        let (selected, errors) = resolve_hosts(agents, &hosts);
+        let (selected, errors) = resolve_hosts(agents, hosts);
         return Ok(if errors.is_empty() {
             install_selection(host_ids(&selected), vec![], confirm, errors)
         } else {
@@ -144,18 +157,17 @@ pub fn resolve_install_selection(
         });
     }
     if let Some(current_agent) = &options.current_agent {
-        let (selected, errors) = resolve_hosts(
-            &AgentSelector::Explicit(vec![current_agent.clone()]),
-            &hosts,
-        );
+        let (selected, errors) =
+            resolve_hosts(&AgentSelector::Explicit(vec![current_agent.clone()]), hosts);
         return Ok(install_selection(
-            host_ids(&add_universal_host(selected, &hosts)),
+            host_ids(&add_universal_host(selected, hosts)),
             vec![],
             confirm,
             errors,
         ));
     }
-    let detected = detect_hosts(&options.base, Some(options.scope.unwrap_or(Scope::User)))?;
+    let (home, cwd) = defaults(&options.base)?;
+    let detected = detect_from_hosts(hosts, options.scope.or(Some(Scope::User)), &home, &cwd);
     let ids = host_ids(&detected);
     match (options.yes, options.stdin_tty, detected.len()) {
         (false, false, _) => Ok(error_selection(
@@ -170,7 +182,7 @@ pub fn resolve_install_selection(
         _ => Ok(InstallSelection {
             action: "select-agents".into(),
             candidate_host_ids: if detected.is_empty() {
-                host_ids(&hosts)
+                host_ids(hosts)
             } else {
                 ids.clone()
             },
@@ -187,7 +199,7 @@ pub fn resolve_install_targets(
     scope: Scope,
     skill_name: &str,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
-    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None, None)
+    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None, None, None)
 }
 
 pub(crate) fn resolve_install_targets_for_lifecycle(
@@ -197,6 +209,7 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
     skill_name: &str,
     app_id: Option<&str>,
     mut refresh_roots: Option<&mut HashMap<PathBuf, PathBuf>>,
+    hosts: Option<Vec<Host>>,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
     if !valid_skill_name(skill_name) {
         return Ok((
@@ -208,10 +221,13 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
             vec![],
         ));
     }
-    let hosts = load_host_spec(options.hosts_file.as_deref())?;
+    let hosts = match hosts {
+        Some(hosts) => hosts,
+        None => load_host_spec(options.hosts_file.as_deref())?,
+    };
     let (home, cwd) = defaults(options)?;
     let (selected, mut errors) = match agents {
-        AgentSelector::Auto => (detect_hosts(options, Some(scope))?, vec![]),
+        AgentSelector::Auto => (detect_from_hosts(&hosts, Some(scope), &home, &cwd), vec![]),
         _ => resolve_hosts(agents, &hosts),
     };
     let mut by_target: BTreeMap<PathBuf, TargetGroup> = BTreeMap::new();

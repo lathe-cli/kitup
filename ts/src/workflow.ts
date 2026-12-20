@@ -14,7 +14,7 @@ import type {
   InstallReport,
   TargetResult,
 } from "./types.js";
-import { loadHostSpec, resolveHosts, detectHosts } from "./hosts.js";
+import { loadHostSpec, resolveHosts, detectFromHosts } from "./hosts.js";
 import { prepareInstall, runInstall, emptyInstallReport } from "./installer.js";
 
 export const installUxText = {
@@ -132,7 +132,13 @@ export function installFlagError(
 export async function resolveInstallSelection(
   options: InstallSelectionOptions,
 ): Promise<InstallSelection> {
-  const hosts = (await loadHostSpec(options.hostsFile)).hosts;
+  return selectHosts(options, (await loadHostSpec(options.hostsFile)).hosts);
+}
+
+async function selectHosts(
+  options: InstallSelectionOptions,
+  hosts: Host[],
+): Promise<InstallSelection> {
   const stdinTTY = options.stdinTTY ?? Boolean(process.stdin.isTTY);
   const explicitAgents =
     options.agents !== undefined && options.agents !== "auto";
@@ -157,7 +163,7 @@ export async function resolveInstallSelection(
     );
   }
 
-  const detected = await detectHosts({ ...options, scope: options.scope });
+  const detected = await detectFromHosts(options, hosts);
   const detectedHostIds = detected.map((host) => host.id);
 
   if (!stdinTTY && !options.yes) {
@@ -197,14 +203,18 @@ export async function runBundledSkillInstall(
     options,
     stdinTTY,
   );
+  const hosts = scopeError ? [] : (await loadHostSpec(options.hostsFile)).hosts;
   const workflow: InstallWorkflowReport = {
     selection:
       scopeError ??
-      (await resolveInstallSelection({
-        ...options,
-        scope: scope as Scope,
-        stdinTTY,
-      })),
+      (await selectHosts(
+        {
+          ...options,
+          scope: scope as Scope,
+          stdinTTY,
+        },
+        hosts,
+      )),
     scope,
     plan: emptyInstallReport(),
     report: emptyInstallReport(),
@@ -216,7 +226,6 @@ export async function runBundledSkillInstall(
     return workflow;
   }
   if (workflow.selection.action === "select-agents") {
-    const hosts = (await loadHostSpec(options.hostsFile)).hosts;
     const selected = await promptAgentSelection(
       reader,
       output,
@@ -238,7 +247,7 @@ export async function runBundledSkillInstall(
     scope: scope as Scope,
     agents: workflow.selection.selectedHostIds,
   };
-  const prepared = await prepareInstall(installOptions);
+  const prepared = await prepareInstall(installOptions, hosts);
   const plan = await runInstall(prepared, false);
   workflow.plan = workflow.report = plan;
   if (

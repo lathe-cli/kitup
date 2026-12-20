@@ -25,16 +25,16 @@ const ignored = (name) =>
   name.endsWith(".swp") ||
   name.endsWith("~");
 
-export async function runGoldenCases(
-  execute,
-  comparePaths = (a, b) => (a < b ? -1 : a > b ? 1 : 0),
-) {
+export async function runGoldenCases(execute) {
   const { cases } = JSON.parse(
     await readFile(
       join(repo, "testdata/cases/bundled-skill-install.json"),
       "utf8",
     ),
   );
+  const allHostIds = cases.find(
+    (item) => item.id === "all-supported-hosts-load",
+  ).expected.resolvedHostIds;
   const root = await mkdtemp(join(tmpdir(), "kitup-golden-"));
   const servers = [];
   const previousEnv = githubEnv.map((key) => process.env[key]);
@@ -47,6 +47,10 @@ export async function runGoldenCases(
       await mkdir(home, { recursive: true });
       await mkdir(cwd, { recursive: true });
       const { options, given, expected } = expand(testCase, home, cwd);
+      for (const key of ["selectedHostIds", "candidateHostIds"]) {
+        if (expected.selection?.[key] === "*")
+          expected.selection[key] = allHostIds;
+      }
       options.home = home;
       options.cwd = cwd;
       options.hostsFile = resolve(repo, options.hostsFile ?? "spec/hosts.json");
@@ -72,7 +76,6 @@ export async function runGoldenCases(
             options,
             given,
             bundleDir,
-            comparePaths,
           );
       }
       if (given.metadata)
@@ -151,8 +154,7 @@ export async function runGoldenCases(
 async function assertCase(actual, expected) {
   assert.equal(actual.threw ?? false, expected.throws ?? false, actual.error);
   for (const key of [
-    "count",
-    "hostIds",
+    "selection",
     "resolvedHostIds",
     "errors",
     "valid",
@@ -167,18 +169,6 @@ async function assertCase(actual, expected) {
   }
   if ("valid" in expected)
     assert.equal(actual.errorCode ?? null, expected.errorCode ?? null);
-  if (expected.selection) {
-    const selection = { ...actual.selection };
-    const wanted = { ...expected.selection };
-    for (const key of ["selected", "candidate"]) {
-      if (`${key}Count` in wanted) {
-        assert.equal(selection[`${key}HostIds`].length, wanted[`${key}Count`]);
-        delete selection[`${key}HostIds`];
-        delete wanted[`${key}Count`];
-      }
-    }
-    assert.deepEqual(selection, wanted);
-  }
   for (const [key, value] of Object.entries(expected.workflow ?? {}))
     assert.deepEqual(actual.workflow[key], value, `workflow.${key}`);
   for (const text of expected.outputContains ?? [])
@@ -216,7 +206,7 @@ async function assertCase(actual, expected) {
   }
 }
 
-async function bundleHash(marker, options, given, bundleDir, comparePaths) {
+async function bundleHash(marker, options, given, bundleDir) {
   let files;
   if (marker === "from-skill-bundle-dir")
     files = await directoryFiles(bundleDir);
@@ -233,7 +223,7 @@ async function bundleHash(marker, options, given, bundleDir, comparePaths) {
   const hash = createHash("sha256");
   for (const file of files
     .filter((file) => !file.path.split("/").some(ignored))
-    .sort((a, b) => comparePaths(a.path, b.path)))
+    .sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))))
     hash.update(file.path).update("\0").update(file.contents).update("\0");
   return `sha256:${hash.digest("hex")}`;
 }

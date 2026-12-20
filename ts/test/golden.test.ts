@@ -10,88 +10,83 @@ import { runGoldenCases } from "../../scripts/golden.mjs";
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const defaultHostsFile = join(repo, "spec/hosts.json");
 
-await runGoldenCases(
-  async ({ operation, options, given, detect }: any) => {
-    options = { ...options };
-    if (options.skillBundleDir)
-      options.skillBundle = kitup.directoryBundle(options.skillBundleDir);
-    if (options.skillFiles)
-      options.skillBundle = kitup.filesBundle(options.skillFiles);
-    if (options.githubBundle)
-      options.skillBundle = kitup.githubBundle(options.githubBundle);
-    if (options.bundleMetadata)
-      options.skillBundle = kitup.withBundleMetadata(
-        options.skillBundle,
-        options.bundleMetadata,
-      );
-    switch (operation) {
-      case "resolve-hosts": {
-        const { hosts } = await kitup.loadHostSpec(given.hostsFile);
-        const result = await kitup.resolveHosts({
-          agents: options.agents,
-          hosts,
-        });
-        const hostIds = result.hosts.map((host) => host.id);
-        return {
-          count: hostIds.length,
-          hostIds,
-          resolvedHostIds: hostIds,
-          errors: result.errors,
-        };
-      }
-      case "validate":
-        return kitup.validateSkillBundle(options.skillBundle, options.cwd);
-      case "parse-install-flags": {
-        const { agents, ...flags } = kitup.parseInstallFlags(options);
-        return {
-          parsed: {
-            ...flags,
-            agentKind: Array.isArray(agents) ? "explicit" : agents,
-            agentIds: Array.isArray(agents) ? agents : [],
-          },
-        };
-      }
-      case "resolve-install-selection":
-        return { selection: await kitup.resolveInstallSelection(options) };
-      case "resolve-install-targets":
-        return {
-          targets: (await kitup.resolveInstallTargets(options)).targets,
-        };
-      case "run-install-workflow": {
-        let output = "";
-        const workflow = await kitup.runBundledSkillInstall({
-          ...options,
-          input: Readable.from([options.input ?? ""]),
-          output: {
-            write(chunk: string) {
-              output += chunk;
-            },
-          },
-        });
-        return {
-          workflow,
-          report: workflow.report,
-          exit: kitup.classifyInstallWorkflowExit(workflow),
-          output,
-        };
-      }
-      default: {
-        const operations: Record<string, (options: any) => Promise<unknown>> = {
-          install: kitup.installBundledSkill,
-          update: kitup.updateBundledSkill,
-          plan: kitup.planBundledSkill,
-          status: kitup.statusBundledSkill,
-          uninstall: kitup.uninstallBundledSkill,
-        };
-        const detectedHosts = detect
-          ? (await kitup.detectHosts(options)).map((host) => host.id)
-          : undefined;
-        return { report: await operations[operation](options), detectedHosts };
-      }
+await runGoldenCases(async ({ operation, options, given, detect }: any) => {
+  options = { ...options };
+  if (options.skillBundleDir)
+    options.skillBundle = kitup.directoryBundle(options.skillBundleDir);
+  if (options.skillFiles)
+    options.skillBundle = kitup.filesBundle(options.skillFiles);
+  if (options.githubBundle)
+    options.skillBundle = kitup.githubBundle(options.githubBundle);
+  if (options.bundleMetadata)
+    options.skillBundle = kitup.withBundleMetadata(
+      options.skillBundle,
+      options.bundleMetadata,
+    );
+  switch (operation) {
+    case "resolve-hosts": {
+      const { hosts } = await kitup.loadHostSpec(given.hostsFile);
+      const result = await kitup.resolveHosts({
+        agents: options.agents,
+        hosts,
+      });
+      const hostIds = result.hosts.map((host) => host.id);
+      return {
+        resolvedHostIds: hostIds,
+        errors: result.errors,
+      };
     }
-  },
-  (a, b) => a.localeCompare(b),
-);
+    case "validate":
+      return kitup.validateSkillBundle(options.skillBundle, options.cwd);
+    case "parse-install-flags": {
+      const { agents, ...flags } = kitup.parseInstallFlags(options);
+      return {
+        parsed: {
+          ...flags,
+          agentKind: Array.isArray(agents) ? "explicit" : agents,
+          agentIds: Array.isArray(agents) ? agents : [],
+        },
+      };
+    }
+    case "resolve-install-selection":
+      return { selection: await kitup.resolveInstallSelection(options) };
+    case "resolve-install-targets":
+      return {
+        targets: (await kitup.resolveInstallTargets(options)).targets,
+      };
+    case "run-install-workflow": {
+      let output = "";
+      const workflow = await kitup.runBundledSkillInstall({
+        ...options,
+        input: Readable.from([options.input ?? ""]),
+        output: {
+          write(chunk: string) {
+            output += chunk;
+          },
+        },
+      });
+      return {
+        workflow,
+        report: workflow.report,
+        exit: kitup.classifyInstallWorkflowExit(workflow),
+        output,
+      };
+    }
+    default: {
+      const operations: Record<string, (options: any) => Promise<unknown>> = {
+        install: kitup.installBundledSkill,
+        update: kitup.updateBundledSkill,
+        plan: kitup.planBundledSkill,
+        status: kitup.statusBundledSkill,
+        uninstall: kitup.uninstallBundledSkill,
+      };
+      const detectedHosts = detect
+        ? (await kitup.detectHosts(options)).map((host) => host.id)
+        : undefined;
+      return { report: await operations[operation](options), detectedHosts };
+    }
+  }
+});
 
 await assertConcurrentInitialInstallIsolation();
 

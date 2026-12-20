@@ -89,7 +89,7 @@ pub(crate) fn validate_normalized_skill(bundle: &NormalizedSkillBundle) -> Skill
     let fields = parse_frontmatter(&rest[..end]);
     let name = fields.get("name").cloned().unwrap_or_default();
     let description = fields.get("description").cloned().unwrap_or_default();
-    if !valid_skill_name(&name) || description.is_empty() || description.len() > 1024 {
+    if !valid_skill_name(&name) || description.is_empty() || description.chars().count() > 1024 {
         return invalid_skill("invalid-frontmatter");
     }
     SkillInfo {

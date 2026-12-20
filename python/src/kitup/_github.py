@@ -9,11 +9,6 @@ from ._paths import trim_github_path
 from .types import GitHubBundleOptions, KitupError, SkillFile
 
 
-def fetch_github_directory(options: GitHubBundleOptions) -> list[SkillFile]:
-    files, _ = fetch_github_directory_with_metadata(options)
-    return files
-
-
 def fetch_github_directory_with_metadata(
     options: GitHubBundleOptions,
 ) -> tuple[list[SkillFile], dict[str, object]]:
