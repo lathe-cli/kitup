@@ -12,6 +12,25 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[derive(Debug)]
+pub struct InstallWriteError {
+    pub source: io::Error,
+    pub report: InstallReport,
+    pub workflow: Option<InstallWorkflowReport>,
+}
+
+impl std::fmt::Display for InstallWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.source, f)
+    }
+}
+
+impl std::error::Error for InstallWriteError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
 pub fn install_bundled_skill(options: &InstallOptions) -> io::Result<InstallReport> {
     run_install(&prepare_install(options, None)?, true)
 }
@@ -184,6 +203,24 @@ fn direct_directories(base: &Path, mut dir: &Path) -> bool {
     true
 }
 
+fn mode_differs(info: &fs::Metadata, desired: u32) -> bool {
+    let mask = if cfg!(windows) { 0o200 } else { 0o777 };
+    mode_bits(info).is_some_and(|mode| (mode ^ desired) & mask != 0)
+}
+
+#[cfg(unix)]
+fn single_link(_path: &Path, info: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    info.nlink() == 1
+}
+
+#[cfg(windows)]
+fn single_link(path: &Path, _info: &fs::Metadata) -> bool {
+    fs::File::open(path)
+        .and_then(winapi_util::file::information)
+        .is_ok_and(|info| info.number_of_links() == 1)
+}
+
 fn is_direct_copy(base: &Path, target: &Path, bundle: Option<&NormalizedSkillBundle>) -> bool {
     let Ok(metadata) = target.join(".kitup.json").symlink_metadata() else {
         return false;
@@ -206,11 +243,11 @@ fn is_direct_copy(base: &Path, target: &Path, bundle: Option<&NormalizedSkillBun
         {
             return false;
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         if let Ok(info) = dest.symlink_metadata() {
             if info.is_file()
-                && mode_bits(&info).is_some_and(|mode| mode != bundle[path].mode)
-                && info.nlink() != 1
+                && mode_differs(&info, bundle[path].mode)
+                && !single_link(&dest, &info)
             {
                 return false;
             }
@@ -267,39 +304,67 @@ pub(crate) fn run_install(
                 continue;
             }
         }
-        match state {
-            MetadataState::Managed(previous) if same_hash => {
-                let repaired = repair_skill_bundle(
-                    &prepared.bundle,
-                    &target.target_dir,
-                    write,
-                    base.is_some(),
-                )?;
-                let metadata_changed = prepared.explicit && previous.as_ref() != metadata;
-                if repaired || metadata_changed {
-                    if write {
-                        if base.is_some() && cfg!(not(unix)) {
-                            replace_metadata(&target.target_dir, metadata)?;
-                        } else {
-                            write_metadata(&target.target_dir, metadata)?;
+        let outcome = (|| -> io::Result<()> {
+            match state {
+                MetadataState::Managed(previous) if same_hash => {
+                    let repaired = repair_skill_bundle(
+                        &prepared.bundle,
+                        &target.target_dir,
+                        write,
+                        base.is_some(),
+                    )?;
+                    let metadata_changed = prepared.explicit && previous.as_ref() != metadata;
+                    if repaired || metadata_changed {
+                        if write {
+                            if base.is_some() && cfg!(not(unix)) {
+                                replace_metadata(&target.target_dir, metadata)?;
+                            } else {
+                                write_metadata(&target.target_dir, metadata)?;
+                            }
                         }
+                        report.updated.push(result);
+                    } else {
+                        report.skipped.push(with_reason(result, "unchanged"));
                     }
-                    report.updated.push(result);
-                } else {
-                    report.skipped.push(with_reason(result, "unchanged"));
+                }
+                state => {
+                    let replace = !matches!(state, MetadataState::Missing);
+                    if write {
+                        write_managed_skill(
+                            &prepared.bundle,
+                            &target.target_dir,
+                            metadata,
+                            replace,
+                        )?;
+                    }
+                    if replace {
+                        report.updated.push(result);
+                    } else {
+                        report.installed.push(result);
+                    }
                 }
             }
-            state => {
-                let replace = !matches!(state, MetadataState::Missing);
-                if write {
-                    write_managed_skill(&prepared.bundle, &target.target_dir, metadata, replace)?;
-                }
-                if replace {
-                    report.updated.push(result);
-                } else {
-                    report.installed.push(result);
-                }
+            Ok(())
+        })();
+        if let Err(source) = outcome {
+            if !write {
+                return Err(source);
             }
+            report.errors.push(ReportError {
+                reason: "write-failed".into(),
+                value: Some(target.target_dir.to_string_lossy().into_owned()),
+                host_id: target_result(target).host_id,
+                skill_name: Some(target.skill_name.clone()),
+                ..ReportError::default()
+            });
+            return Err(io::Error::new(
+                source.kind(),
+                InstallWriteError {
+                    source,
+                    report,
+                    workflow: None,
+                },
+            ));
         }
     }
     Ok(report)
@@ -446,7 +511,7 @@ fn repair_skill_bundle(
             }
             Err(error) => return Err(error),
         };
-        if metadata.is_file() && mode_bits(&metadata).is_some_and(|mode| mode != file.mode) {
+        if metadata.is_file() && mode_differs(&metadata, file.mode) {
             repaired = true;
             if write {
                 set_mode(&to, file.mode)?;

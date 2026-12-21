@@ -1,3 +1,5 @@
+import { isUtf8 } from "node:buffer";
+import { parseDocument, isMap, isScalar, Scalar } from "yaml";
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
@@ -76,15 +78,21 @@ export function validateNormalizedSkill(
 ): SkillInfo {
   const skillFile = bundle.find((file) => file.path === "SKILL.md");
   if (!skillFile) return { valid: false, errorCode: "missing-skill-md" };
+  const invalid = { valid: false, errorCode: "invalid-frontmatter" } as const;
+  if (!isUtf8(skillFile.bytes)) return invalid;
   const content = Buffer.from(skillFile.bytes).toString("utf8");
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
-  if (!match) return { valid: false, errorCode: "invalid-frontmatter" };
-  const frontmatter = parseFrontmatter(match[1]);
-  const name = frontmatter.get("name") ?? "";
-  const description = frontmatter.get("description") ?? "";
-  if (!isValidSkillName(name) || !/^.{1,1024}$/su.test(description)) {
-    return { valid: false, errorCode: "invalid-frontmatter" };
-  }
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) return invalid;
+  const doc = parseDocument(match[1], { schema: "failsafe" });
+  if (doc.errors.length || !isMap(doc.contents)) return invalid;
+  const name = textField(doc.get("name", true));
+  const description = textField(doc.get("description", true)).trim();
+  if (
+    name.length > 64 ||
+    !isValidSkillName(name) ||
+    !/^.{1,1024}$/su.test(description)
+  )
+    return invalid;
   return { valid: true, skillName: name, description };
 }
 
@@ -167,6 +175,7 @@ async function resolveGitHubBundle(options: GitHubBundleOptions): Promise<{
       "request",
     )
   ).json();
+  if (tree.truncated !== false) throw new Error("incomplete github tree");
   const files: SkillFile[] = [];
   const prefix = `${root}/`;
   for (const item of tree.tree ?? []) {
@@ -306,13 +315,14 @@ function normalizeBundlePath(path: string) {
   return path;
 }
 
-function parseFrontmatter(content: string) {
-  const values = new Map<string, string>();
-  for (const line of content.split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (match) values.set(match[1], match[2].trim());
-  }
-  return values;
+function textField(field: unknown) {
+  if (!isScalar(field) || typeof field.value !== "string") return "";
+  if (
+    field.type === Scalar.PLAIN &&
+    ["~", "null", "Null", "NULL"].includes(field.value)
+  )
+    return "";
+  return field.value;
 }
 
 function skipName(name: string) {

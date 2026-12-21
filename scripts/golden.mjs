@@ -27,13 +27,34 @@ const ignored = (name) =>
   name.endsWith("~");
 
 export async function runGoldenCases(execute) {
-  const { cases } = JSON.parse(
+  const { cases: allCases } = JSON.parse(
     await readFile(
       join(repo, "testdata/cases/bundled-skill-install.json"),
       "utf8",
     ),
   );
-  const allHostIds = cases.find(
+  const cases =
+    process.env.KITUP_PLATFORM_CASES === "1"
+      ? [
+          "user-scope-install",
+          "project-scope-install",
+          "codex-user-scope-reuses-existing-compatible-dir",
+          "unchanged-noop",
+          "github-bundle-unchanged",
+          "repair-read-only-file",
+          "repair-missing-entry",
+          "changed-update",
+          "unmanaged-conflict",
+          "uninstall-owned-skill",
+          "uninstall-owner-mismatch",
+          "workflow-partial-write",
+        ].map((id) => {
+          const testCase = allCases.find((item) => item.id === id);
+          assert(testCase, id);
+          return testCase;
+        })
+      : allCases;
+  const allHostIds = allCases.find(
     (item) => item.id === "all-supported-hosts-load",
   ).expected.resolvedHostIds;
   const root = await mkdtemp(join(tmpdir(), "kitup-golden-"));
@@ -111,7 +132,13 @@ export async function runGoldenCases(execute) {
         try {
           results.push({ ...(await execute(request)), id: request.id });
         } catch (error) {
-          results.push({ id: request.id, threw: true, error: String(error) });
+          results.push({
+            id: request.id,
+            threw: true,
+            error: String(error),
+            report: error.report,
+            workflow: error.workflow,
+          });
         }
       }
     } else {
@@ -165,6 +192,8 @@ async function assertCase(actual, expected) {
     "resolvedHostIds",
     "errors",
     "valid",
+    "skillName",
+    "description",
     "parsed",
     "targets",
     "exit",
@@ -178,6 +207,19 @@ async function assertCase(actual, expected) {
     assert.equal(actual.errorCode ?? null, expected.errorCode ?? null);
   for (const [key, value] of Object.entries(expected.workflow ?? {}))
     assert.deepEqual(actual.workflow[key], value, `workflow.${key}`);
+  if (expected.plannedTargets) {
+    assert.deepEqual(
+      actual.workflow.plan.errors,
+      [],
+      "write errors must not change the plan",
+    );
+    const { installed, updated } = actual.workflow.plan;
+    assert.deepEqual(
+      [...installed, ...updated].map((target) => target.targetDir).sort(),
+      expected.plannedTargets,
+    );
+    assert.deepEqual(actual.workflow.report, expected.report);
+  }
   for (const text of expected.outputContains ?? [])
     assert.ok(actual.output.includes(text), `missing output: ${text}`);
   for (const [key, present] of [
@@ -195,8 +237,14 @@ async function assertCase(actual, expected) {
       assert.equal(exists, present, path);
     }
   }
-  for (const [path, mode] of Object.entries(expected.fileModes ?? {}))
-    assert.equal(((await stat(path)).mode & 0o777).toString(8), mode, path);
+  for (const [path, mode] of Object.entries(expected.fileModes ?? {})) {
+    const mask = process.platform === "win32" ? 0o200 : 0o777;
+    assert.equal(
+      (await stat(path)).mode & mask,
+      parseInt(mode, 8) & mask,
+      path,
+    );
+  }
   if (expected.metadata) {
     const metadata = JSON.parse(await readFile(expected.metadata.path, "utf8"));
     for (const [key, value] of Object.entries({
@@ -261,6 +309,7 @@ async function githubFixture(github, servers) {
     [
       `/repos/${github.owner}/${github.repo}/git/trees/${github.treeSha}`,
       JSON.stringify({
+        truncated: github.truncated ?? false,
         tree: Object.keys(github.files).map((path) => ({
           path,
           type: "blob",
@@ -297,6 +346,11 @@ function setGithubEnv(values) {
 }
 
 function expand(value, home, cwd) {
+  if (typeof value === "string" && /^\$(HOME|WORKSPACE)\//.test(value))
+    return join(
+      value.startsWith("$HOME/") ? home : cwd,
+      value.slice(value.indexOf("/") + 1),
+    );
   if (typeof value === "string")
     return value.replaceAll("$HOME", home).replaceAll("$WORKSPACE", cwd);
   if (Array.isArray(value)) return value.map((item) => expand(item, home, cwd));

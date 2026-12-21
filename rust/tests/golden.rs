@@ -32,8 +32,17 @@ fn golden_cases() {
                     std::env::remove_var(name);
                 }
             }
-            let mut result = dispatch(request)
-                .unwrap_or_else(|error| json!({"threw": true, "error": error.to_string()}));
+            let mut result = dispatch(request).unwrap_or_else(|error| {
+                if let Some(failure) = error
+                    .get_ref()
+                    .and_then(|inner| inner.downcast_ref::<InstallWriteError>())
+                {
+                    assert_eq!(error.kind(), failure.source.kind());
+                    json!({"threw":true,"report":failure.report,"workflow":failure.workflow})
+                } else {
+                    json!({"threw": true, "error": error.to_string()})
+                }
+            });
             result["id"] = request["id"].clone();
             result
         })
@@ -77,7 +86,7 @@ fn dispatch(request: &Value) -> io::Result<Value> {
         }
         "validate" => {
             let skill = validate_skill_bundle(&skill_bundle(options));
-            json!({"valid": skill.valid, "errorCode": skill.error_code})
+            json!({"valid": skill.valid, "errorCode": skill.error_code, "skillName": skill.skill_name, "description": skill.description})
         }
         "parse-install-flags" => {
             let parsed = parse_install_flags(InstallFlagValues {

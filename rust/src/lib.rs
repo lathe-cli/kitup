@@ -16,7 +16,7 @@ pub use hosts::{
 };
 pub use install::{
     install_bundled_skill, plan_bundled_skill, status_bundled_skill, uninstall_bundled_skill,
-    update_bundled_skill,
+    update_bundled_skill, InstallWriteError,
 };
 pub use metadata::read_installed_metadata;
 pub use types::{

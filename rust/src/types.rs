@@ -174,7 +174,7 @@ pub struct TargetStatus {
     pub reason: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportError {
     #[serde(skip_serializing_if = "Option::is_none")]

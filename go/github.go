@@ -35,7 +35,8 @@ func resolveGitHubBundle(opts GitHubBundleOptions) (normalizedSkillBundle, bundl
 		return normalizedSkillBundle{}, bundleMetadata{}, errors.New("invalid github commit")
 	}
 	var tree struct {
-		Tree []struct {
+		Truncated *bool `json:"truncated"`
+		Tree      []struct {
 			Path string `json:"path"`
 			Type string `json:"type"`
 			Mode string `json:"mode"`
@@ -43,6 +44,9 @@ func resolveGitHubBundle(opts GitHubBundleOptions) (normalizedSkillBundle, bundl
 	}
 	if err := getJSON(apiBase+"/repos/"+url.PathEscape(opts.Owner)+"/"+url.PathEscape(opts.Repo)+"/git/trees/"+url.PathEscape(commit.Commit.Tree.Sha)+"?recursive=1", &tree); err != nil {
 		return normalizedSkillBundle{}, bundleMetadata{}, err
+	}
+	if tree.Truncated == nil || *tree.Truncated {
+		return normalizedSkillBundle{}, bundleMetadata{}, errors.New("incomplete github tree")
 	}
 	prefix := root + "/"
 	files := []SkillFile{}

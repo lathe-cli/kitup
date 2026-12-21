@@ -18,7 +18,9 @@ def test_golden_cases():
         )
         return
     results = []
-    for request in json.loads(Path(os.environ["KITUP_GOLDEN_INPUT"]).read_text()):
+    for request in json.loads(
+        Path(os.environ["KITUP_GOLDEN_INPUT"]).read_text(encoding="utf-8")
+    ):
         for key in ("KITUP_GITHUB_API_BASE_URL", "KITUP_GITHUB_RAW_BASE_URL"):
             if key in request["env"]:
                 os.environ[key] = request["env"][key]
@@ -26,6 +28,13 @@ def test_golden_cases():
                 os.environ.pop(key, None)
         try:
             result = run_case(request)
+        except OSError as error:
+            result = {
+                "threw": True,
+                "error": str(error),
+                "report": getattr(error, "report", None),
+                "workflow": getattr(error, "workflow", None),
+            }
         except Exception as error:
             result = {"threw": True, "error": str(error)}
         results.append({"id": request["id"], **normalize(result)})
@@ -43,7 +52,7 @@ def run_case(request):
         return dict(resolvedHostIds=ids, errors=errors)
     if operation == "validate":
         result = sdk.validate_skill_bundle(bundle(values))
-        return dict(valid=result.valid, errorCode=result.error_code)
+        return result
     if operation == "parse-install-flags":
         parsed = normalize(sdk.parse_install_flags(values))
         agents = parsed.pop("agents")

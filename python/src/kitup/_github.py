@@ -37,6 +37,9 @@ def fetch_github_directory_with_metadata(
         "?recursive=1"
     )
 
+    if tree.get("truncated") is not False:
+        raise KitupError("incomplete github tree")
+
     prefix = f"{root}/"
     files: list[SkillFile] = []
     for item in tree.get("tree") or []:

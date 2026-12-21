@@ -82,7 +82,7 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 		return map[string]any{"resolvedHostIds": hostIDList(selected), "errors": errs}, nil
 	case "validate":
 		info := ValidateSkillBundle(install.SkillBundle)
-		result := map[string]any{"valid": info.Valid}
+		result := map[string]any{"valid": info.Valid, "skillName": info.SkillName, "description": info.Description}
 		if info.ErrorCode != "" {
 			result["errorCode"] = info.ErrorCode
 		}

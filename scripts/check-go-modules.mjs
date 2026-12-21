@@ -114,7 +114,7 @@ func main() {
       "github.com/lathe-cli/kitup/go=>../go",
       "github.com/lathe-cli/kitup/go-cobra=>../go-cobra",
     ]) {
-      if (!modules.split("\n").includes(expected)) {
+      if (!modules.split(/\r?\n/).includes(expected)) {
         throw new Error(`go list did not resolve ${expected}`);
       }
     }

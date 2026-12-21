@@ -113,6 +113,12 @@ export async function entryReason(dir: string) {
   }
 }
 
+export function modeDiffers(actual: number, desired: number) {
+  return (
+    ((actual ^ desired) & (process.platform === "win32" ? 0o200 : 0o777)) !== 0
+  );
+}
+
 export async function repairSkillBundle(
   bundle: NormalizedSkillBundle,
   dest: string,
@@ -142,7 +148,7 @@ export async function repairSkillBundle(
       }
       continue;
     }
-    if (info.isFile() && (info.mode & 0o777) !== file.mode) {
+    if (info.isFile() && modeDiffers(info.mode, file.mode)) {
       repaired = true;
       if (write) await chmod(target, file.mode);
     }

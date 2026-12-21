@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 type metadata = InstalledMetadata
@@ -34,6 +35,13 @@ func ReadInstalledMetadata(targetDir string) (InstalledMetadata, bool, error) {
 		return InstalledMetadata{}, false, errors.New("unmanaged install metadata")
 	}
 	return meta, true, nil
+}
+
+func modeDiffers(actual, desired os.FileMode) bool {
+	if runtime.GOOS == "windows" {
+		return (actual^desired)&0200 != 0
+	}
+	return actual.Perm() != desired.Perm()
 }
 
 func writeManagedSkill(bundle normalizedSkillBundle, targetDir string, meta InstalledMetadata, replace bool) error {
@@ -179,7 +187,7 @@ func repairSkillBundle(bundle normalizedSkillBundle, dest string, write, canRest
 		if err != nil {
 			return false, err
 		}
-		if info.Mode().IsRegular() && info.Mode().Perm() != file.Mode.Perm() {
+		if info.Mode().IsRegular() && modeDiffers(info.Mode(), file.Mode) {
 			repaired = true
 			if write {
 				if err := os.Chmod(to, file.Mode.Perm()); err != nil {

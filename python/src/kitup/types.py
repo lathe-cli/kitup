@@ -140,6 +140,7 @@ class TargetError:
     host_id: str | None = None
     skill_name: str | None = None
     scope: Scope | None = None
+    value: str | None = None
 
 
 @dataclass(frozen=True)

@@ -26,7 +26,9 @@ _GENERIC_DETECT_PATHS = {
 
 def load_host_spec(hosts_file: str | None = None) -> HostSpec:
     raw = json.loads(
-        Path(hosts_file).read_text() if hosts_file else DEFAULT_HOSTS_SPEC_JSON
+        Path(hosts_file).read_text(encoding="utf-8")
+        if hosts_file
+        else DEFAULT_HOSTS_SPEC_JSON
     )
     hosts = [
         Host(

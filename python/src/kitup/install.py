@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
+import os
 import stat
 import shutil
 import tempfile
@@ -183,6 +184,10 @@ def _direct_directories(base: Path, directory: Path) -> bool:
     return True
 
 
+def _mode_differs(actual: int, desired: int) -> bool:
+    return bool((actual ^ desired) & (0o200 if os.name == "nt" else 0o777))
+
+
 def _is_direct_copy(base: Path, target: Path, files: list[BundleFile] | None) -> bool:
     try:
         metadata = (target / ".kitup.json").lstat()
@@ -202,7 +207,7 @@ def _is_direct_copy(base: Path, target: Path, files: list[BundleFile] | None) ->
                 continue
             if (
                 stat.S_ISREG(info.st_mode)
-                and info.st_mode & 0o777 != file.mode
+                and _mode_differs(info.st_mode, file.mode)
                 and info.st_nlink != 1
             ):
                 return False
@@ -217,7 +222,7 @@ def _run_install(
     if isinstance(prepared, InstallReport):
         return prepared
     desired = prepared.metadata
-    report = InstallReport(errors=prepared.errors)
+    report = InstallReport(errors=prepared.errors.copy())
     for target in prepared.targets:
         target_dir = Path(target.target_dir)
         metadata = read_install_metadata(target_dir)
@@ -240,20 +245,37 @@ def _run_install(
             if entry == "unmanaged" or (entry == "missing" and base is None):
                 report.conflicts.append(target_status(target, "unmanaged"))
                 continue
-        if exists and not conflict and same_hash:
-            repaired = _repair_bundle(
-                prepared.files, target_dir, write=write, can_restore=base is not None
+        try:
+            if exists and not conflict and same_hash:
+                repaired = _repair_bundle(
+                    prepared.files,
+                    target_dir,
+                    write=write,
+                    can_restore=base is not None,
+                )
+                metadata_changed = prepared.explicit and metadata != desired
+                if not repaired and not metadata_changed:
+                    report.skipped.append(target_status(target, "unchanged"))
+                    continue
+                if write:
+                    write_install_metadata(target_dir, desired)
+            elif write:
+                write_managed_bundle(
+                    target_dir, files=prepared.files, metadata=desired, replace=exists
+                )
+        except OSError as error:
+            if not write:
+                raise
+            report.errors.append(
+                TargetError(
+                    reason="write-failed",
+                    value=target.target_dir,
+                    skill_name=target.skill_name,
+                    host_id=target_result(target).host_id,
+                )
             )
-            metadata_changed = prepared.explicit and metadata != desired
-            if not repaired and not metadata_changed:
-                report.skipped.append(target_status(target, "unchanged"))
-                continue
-            if write:
-                write_install_metadata(target_dir, desired)
-        elif write:
-            write_managed_bundle(
-                target_dir, files=prepared.files, metadata=desired, replace=exists
-            )
+            error.report = report
+            raise
         (report.updated if exists else report.installed).append(target_result(target))
     return report
 
@@ -291,7 +313,7 @@ def _repair_bundle(
                         source.chmod(file.mode)
                         destination.hardlink_to(source)
             continue
-        if stat.S_ISREG(mode) and mode & 0o777 != file.mode:
+        if stat.S_ISREG(mode) and _mode_differs(mode, file.mode):
             repaired = True
             if write:
                 destination.chmod(file.mode)

@@ -245,7 +245,19 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
         workflow.report = if workflow.canceled {
             InstallReport::default()
         } else {
-            run_install(&prepared, true)?
+            match run_install(&prepared, true) {
+                Ok(report) => report,
+                Err(mut error) => {
+                    if let Some(failure) = error
+                        .get_mut()
+                        .and_then(|inner| inner.downcast_mut::<crate::InstallWriteError>())
+                    {
+                        workflow.report = failure.report.clone();
+                        failure.workflow = Some(workflow);
+                    }
+                    return Err(error);
+                }
+            }
         };
     }
     Ok(workflow)

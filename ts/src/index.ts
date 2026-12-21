@@ -15,6 +15,7 @@ export {
   resolveInstallTargets,
 } from "./hosts.js";
 export {
+  isInstallWriteError,
   installBundledSkill,
   planBundledSkill,
   updateBundledSkill,
