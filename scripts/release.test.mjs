@@ -320,3 +320,91 @@ test("recovery reuses Go module tags only at the checked-out release commit", (t
     assert.equal(git(dir, "rev-parse", tag), other);
   }
 });
+
+test("public installs wait for new versions but reject a mismatched Go core", (t) => {
+  const dir = fixture(t);
+  const tag = "v0.1.5-rc.1";
+  cpSync(
+    join(root, "scripts/smoke-release.sh"),
+    join(dir, "scripts/smoke-release.sh"),
+  );
+  mkdirSync(join(dir, "spec"));
+  writeFileSync(join(dir, "spec/hosts.json"), '{"hosts":[{}]}');
+  git(dir, "add", "spec/hosts.json");
+  const head = git(dir, "commit-tree", git(dir, "write-tree"), "-m", "release");
+  git(dir, "update-ref", "HEAD", head);
+  git(dir, "tag", tag);
+
+  const bin = join(dir, "bin");
+  const clock = join(dir, "clock");
+  mkdirSync(bin);
+  const stub = (name, body) =>
+    writeFileSync(join(bin, name), `#!/bin/sh\nset -eu\n${body}\n`, {
+      mode: 0o755,
+    });
+  stub("date", 'cat "$CLOCK"');
+  stub("sleep", 'echo "$(($(cat "$CLOCK") + $1))" > "$CLOCK"');
+  stub(
+    "npm",
+    `
+    if [ "$1" != install ]; then exit 0; fi
+    if [ "$(cat "$CLOCK")" -lt 120 ]; then
+      echo "No matching version found for @kitup/sdk@0.1.5-rc.1." >&2
+      exit 1
+    fi
+    touch installed`,
+  );
+  stub(
+    "node",
+    'if [ "$1" = -p ]; then exec "$NODE" "$@"; fi\ntest -f installed\necho 1',
+  );
+  stub("cargo", 'case "$1" in init) mkdir src ;; run) echo 1 ;; esac');
+  stub(
+    "go",
+    `
+    case "$1" in
+      get)
+        if [ "$(cat "$CLOCK")" -lt "$VISIBLE" ]; then
+          echo "invalid version: unknown revision go/$RELEASE_TAG" >&2
+          exit 1
+        fi ;;
+      list) echo "$CORE" ;;
+      run) echo 1 ;;
+    esac`,
+  );
+  stub("uv", 'echo 1; touch "$FINISHED"');
+
+  const run = (visible, core = tag) => {
+    const finished = join(dir, "finished");
+    rmSync(finished, { force: true });
+    writeFileSync(clock, "0");
+    const result = spawnSync(
+      "bash",
+      ["-e", "-c", step("Smoke published packages")],
+      {
+        cwd: dir,
+        timeout: 30000,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          NODE: process.execPath,
+          RELEASE_TAG: tag,
+          CLOCK: clock,
+          VISIBLE: String(visible),
+          CORE: core,
+          FINISHED: finished,
+        },
+      },
+    );
+    assert.ifError(result.error);
+    return [
+      result.status,
+      Number(readFileSync(clock, "utf8")),
+      existsSync(finished),
+    ];
+  };
+  assert.deepEqual(run(840), [0, 840, true]);
+  assert.deepEqual(run(3600), [1, 1800, false]);
+  assert.deepEqual(run(120, "v0.1.4"), [1, 120, false]);
+});

@@ -7,22 +7,52 @@ expected=$(git -C "$(dirname "$0")" show "refs/tags/v$version:spec/hosts.json" |
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-retry() {
+deadline=$(($(date +%s) + 1800))
+
+start_check() {
 	name="$1"
-	shift
-	attempt=1
-	while ! "$@"; do
-		if [ "$attempt" -ge 6 ]; then
-			echo "$name failed after $attempt attempts" >&2
-			return 1
+	dir=$(mktemp -d "$tmp/$name.XXXXXX")
+	cd "$dir"
+}
+
+index_pending() {
+	case "$name" in
+		npm) grep -Fq "No matching version found for @kitup/sdk@$version" "$tmp/error" ;;
+		rust) grep -Fq 'failed to select a version for the requirement `kitup =' "$tmp/error" ;;
+		go|go-cobra)
+			grep -Fq -e "unknown revision go/v$version" -e "unknown revision go-cobra/v$version" \
+				-e "github.com/lathe-cli/kitup@v$version found, but does not contain package github.com/lathe-cli/kitup/go" "$tmp/error" ;;
+		python) grep -Fq 'no version of kitup-sdk==' "$tmp/error" ;;
+	esac
+}
+
+wait_for_index() {
+	while :; do
+		if "$@" 2>"$tmp/error"; then
+			cat "$tmp/error" >&2
+			return 0
+		else
+			result=$?
 		fi
-		attempt=$((attempt + 1))
-		sleep 10
+		remaining=$((deadline - $(date +%s)))
+		if ! index_pending; then
+			cat "$tmp/error" >&2
+			return "$result"
+		fi
+		if [ "$remaining" -le 0 ]; then
+			cat "$tmp/error" >&2
+			echo "Timed out waiting for $name to find Kitup $version." >&2
+			return "$result"
+		fi
+		delay=30
+		if [ "$remaining" -lt "$delay" ]; then delay=$remaining; fi
+		echo "$name cannot find Kitup $version yet. Retrying in ${delay}s (${remaining}s left)." >&2
+		sleep "$delay"
 	done
 }
 
 check_hosts() {
-	actual=$("$@") || return 1
+	actual=$("$@")
 	if [ "$actual" != "$expected" ]; then
 		echo "$name: expected $expected hosts, got $actual" >&2
 		return 1
@@ -31,17 +61,15 @@ check_hosts() {
 }
 
 smoke_npm() {
-	dir="$(mktemp -d "$tmp/npm.XXXXXX")"
-	cd "$dir"
+	start_check npm
 	npm init -y >/dev/null
-	npm install "@kitup/sdk@$version" >/dev/null
+	wait_for_index npm install --prefer-online "@kitup/sdk@$version" >/dev/null
 	check_hosts node --input-type=module -e 'import { loadHostSpec } from "@kitup/sdk"; console.log((await loadHostSpec()).hosts.length)'
 }
 
 smoke_rust() {
-	dir="$(mktemp -d "$tmp/rust.XXXXXX")"
-	cargo init --quiet --bin --name kitup-release-smoke "$dir"
-	cd "$dir"
+	start_check rust
+	cargo init --quiet --bin --name kitup-release-smoke .
 	printf '\nkitup = "=%s"\n' "$version" >> Cargo.toml
 	cat > src/main.rs <<'RS'
 fn main() {
@@ -49,14 +77,14 @@ fn main() {
     println!("{}", hosts.len());
 }
 RS
-	check_hosts cargo run --quiet
+	wait_for_index cargo generate-lockfile
+	check_hosts cargo run --locked --quiet
 }
 
 smoke_go() {
-	dir="$(mktemp -d "$tmp/go.XXXXXX")"
-	cd "$dir"
+	start_check go
 	go mod init kitup-release-smoke >/dev/null
-	go get "github.com/lathe-cli/kitup/go@v$version" >/dev/null
+	wait_for_index go get "github.com/lathe-cli/kitup/go@v$version" >/dev/null
 	cat > main.go <<'GO'
 package main
 
@@ -78,11 +106,14 @@ GO
 }
 
 smoke_go_cobra() {
-	dir="$(mktemp -d "$tmp/go-cobra.XXXXXX")"
-	cd "$dir"
+	start_check go-cobra
 	go mod init kitup-release-smoke-cobra >/dev/null
-	go get "github.com/lathe-cli/kitup/go-cobra@v$version" >/dev/null
-	test "$(go list -m -f '{{.Version}}' github.com/lathe-cli/kitup/go)" = "v$version"
+	wait_for_index go get "github.com/lathe-cli/kitup/go-cobra@v$version" >/dev/null
+	core=$(go list -m -f '{{.Version}}' github.com/lathe-cli/kitup/go)
+	if [ "$core" != "v$version" ]; then
+		echo "go-cobra requires core v$version, got $core" >&2
+		return 1
+	fi
 	cat > main.go <<'GO'
 package main
 
@@ -105,17 +136,16 @@ GO
 }
 
 smoke_python() {
-	dir="$(mktemp -d "$tmp/python.XXXXXX")"
-	cd "$dir"
-	check_hosts uv run --with "kitup-sdk==$version" python - <<'PY'
+	start_check python
+	check_hosts wait_for_index uv run --refresh --with "kitup-sdk==$version" python -c '
 from kitup import load_host_spec
 
 print(len(load_host_spec().hosts))
-PY
+'
 }
 
-retry npm smoke_npm
-retry rust smoke_rust
-retry go smoke_go
-retry go-cobra smoke_go_cobra
-retry python smoke_python
+smoke_npm
+smoke_rust
+smoke_go
+smoke_go_cobra
+smoke_python
