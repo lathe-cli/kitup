@@ -123,6 +123,10 @@ Do not delete, recreate, or move an existing release tag. If authentication fail
 
 ## Smoke Check
 
+After publication, the read-only `smoke` job checks the release commit. If a package index cannot find the new version, the job retries that install every 30 seconds. All five checks share a 30-minute wait limit. Other errors, including a wrong host count or Go core version, fail the check immediately.
+
+If the wait expires, check the reported package and version in the public registry. Once the version is available, [rerun only the failed job](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). This leaves the publication job and all release tags untouched.
+
 The smoke check reads the expected host count from the local Git tag for the release. Fetch the tag before you run the check manually.
 
 ```bash
