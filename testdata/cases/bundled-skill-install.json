@@ -1863,6 +1863,58 @@
       }
     },
     {
+      "id": "repair-read-only-file",
+      "operation": "install",
+      "description": "Restores write access to a read-only skill entry.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills"
+        ],
+        "copySkillBundleTo": "$HOME/.agents/skills/basic",
+        "fileModes": {
+          "$HOME/.agents/skills/basic/SKILL.md": "444"
+        },
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          },
+          "hash": "from-skill-bundle-dir"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "fileModes": {
+          "$HOME/.agents/skills/basic/SKILL.md": "644"
+        }
+      }
+    },
+    {
       "id": "workflow-conflict-exit",
       "operation": "run-install-workflow",
       "description": "Returns a conflict exit classification when the plan has conflicts but no writes.",
@@ -2115,6 +2167,110 @@
             "source": "bundled"
           }
         }
+      }
+    },
+    {
+      "id": "workflow-partial-write",
+      "operation": "run-install-workflow",
+      "description": "Reports the first completed target and stops when a file blocks the next directory.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex",
+          "claude-code"
+        ],
+        "stdinTTY": true,
+        "yes": true,
+        "force": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "files": {
+          "$HOME/.claude": "blocked"
+        }
+      },
+      "expected": {
+        "throws": true,
+        "report": {
+          "installed": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": [
+            {
+              "reason": "write-failed",
+              "value": "$HOME/.claude/skills/basic",
+              "hostId": "claude-code",
+              "skillName": "basic"
+            }
+          ]
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/basic/SKILL.md",
+          "$HOME/.agents/skills/basic/.kitup.json"
+        ],
+        "plannedTargets": [
+          "$HOME/.agents/skills/basic",
+          "$HOME/.claude/skills/basic"
+        ]
+      }
+    },
+    {
+      "id": "install-partial-write",
+      "operation": "install",
+      "description": "Returns the partial report from the install API when a target write fails.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex",
+          "claude-code"
+        ],
+        "force": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "files": {
+          "$HOME/.claude": "blocked"
+        }
+      },
+      "expected": {
+        "throws": true,
+        "report": {
+          "installed": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": [
+            {
+              "reason": "write-failed",
+              "value": "$HOME/.claude/skills/basic",
+              "hostId": "claude-code",
+              "skillName": "basic"
+            }
+          ]
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/basic/SKILL.md",
+          "$HOME/.agents/skills/basic/.kitup.json"
+        ]
       }
     },
     {
@@ -2524,6 +2680,53 @@
       }
     },
     {
+      "id": "uninstall-legacy-long-name",
+      "operation": "uninstall",
+      "description": "Removes an owned skill with a name that predates the 64-character limit.",
+      "options": {
+        "appId": "example-cli",
+        "skillName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": "bundled"
+          },
+          "hash": "sha256:previous"
+        }
+      },
+      "expected": {
+        "report": {
+          "removed": [
+            {
+              "hostId": "codex",
+              "skillName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "targetDir": "$HOME/.agents/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    },
+    {
       "id": "uninstall-owner-mismatch",
       "operation": "uninstall",
       "description": "Refuses to remove a skill target owned by another app id.",
@@ -2599,6 +2802,153 @@
         "dirs": [],
         "files": {}
       },
+      "expected": {
+        "valid": false,
+        "errorCode": "invalid-frontmatter"
+      }
+    },
+    {
+      "id": "yaml-quoted-name",
+      "operation": "validate",
+      "description": "Reads a quoted name and a folded description at the name length limit.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\ndescription: >-\n  Install the\n  skill.\nmetadata:\n  name: unrelated\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": true,
+        "skillName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "description": "Install the skill."
+      }
+    },
+    {
+      "id": "yaml-plain-scalars",
+      "operation": "validate",
+      "description": "Preserves plain text across YAML versions and accepts a closing delimiter at the end of the file.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: on\ndescription: 2026-01-01 # Date\n---"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": true,
+        "skillName": "on",
+        "description": "2026-01-01"
+      }
+    },
+    {
+      "id": "yaml-empty-description",
+      "operation": "validate",
+      "description": "Rejects a quoted empty description.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: basic\ndescription: \"\"\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": false,
+        "errorCode": "invalid-frontmatter"
+      }
+    },
+    {
+      "id": "yaml-null-description",
+      "operation": "validate",
+      "description": "Rejects an unquoted null description.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: basic\ndescription: null\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": false,
+        "errorCode": "invalid-frontmatter"
+      }
+    },
+    {
+      "id": "yaml-literal-description",
+      "operation": "validate",
+      "description": "Reads a literal block and keeps internal line breaks.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: basic\ndescription: |\n  First.\n  Second.\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": true,
+        "skillName": "basic",
+        "description": "First.\nSecond."
+      }
+    },
+    {
+      "id": "yaml-duplicate-name",
+      "operation": "validate",
+      "description": "Rejects ambiguous names before target selection.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: first\nname: second\ndescription: Demo\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": false,
+        "errorCode": "invalid-frontmatter"
+      }
+    },
+    {
+      "id": "yaml-invalid-description",
+      "operation": "validate",
+      "description": "Rejects a collection in the description field.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: basic\ndescription: [a, b]\n---\n"
+          }
+        ]
+      },
+      "given": {},
+      "expected": {
+        "valid": false,
+        "errorCode": "invalid-frontmatter"
+      }
+    },
+    {
+      "id": "name-too-long",
+      "operation": "validate",
+      "description": "Rejects a skill name longer than 64 characters.",
+      "options": {
+        "skillFiles": [
+          {
+            "path": "SKILL.md",
+            "contents": "---\nname: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndescription: Demo\n---\n"
+          }
+        ]
+      },
+      "given": {},
       "expected": {
         "valid": false,
         "errorCode": "invalid-frontmatter"
@@ -3850,6 +4200,82 @@
         "filesAbsent": [
           "$HOME/.agents/skills/github-basic/SKILL.md"
         ]
+      }
+    },
+    {
+      "id": "github-truncated-update",
+      "operation": "update",
+      "description": "Keeps the installed script and metadata when GitHub returns an incomplete tree with a valid entry.",
+      "options": {
+        "appId": "example-cli",
+        "githubBundle": {
+          "owner": "acme",
+          "repo": "mycli-skills",
+          "path": "skills/github-basic",
+          "ref": "main"
+        },
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex"
+        ],
+        "files": {
+          "$HOME/.agents/skills/github-basic/SKILL.md": "---\nname: github-basic\ndescription: GitHub sourced skill.\n---\n",
+          "$HOME/.agents/skills/github-basic/scripts/run.sh": "previous"
+        },
+        "metadata": {
+          "path": "$HOME/.agents/skills/github-basic/.kitup.json",
+          "hash": "sha256:previous",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "github-basic",
+            "source": "github"
+          }
+        },
+        "github": {
+          "owner": "acme",
+          "repo": "mycli-skills",
+          "ref": "main",
+          "commit": "abc123",
+          "treeSha": "tree123",
+          "files": {
+            "skills/github-basic/SKILL.md": "---\nname: github-basic\ndescription: GitHub sourced skill.\n---\n"
+          },
+          "truncated": true
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": [
+            {
+              "reason": "bundle-resolve-failed"
+            }
+          ]
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/github-basic/scripts/run.sh"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/github-basic/.kitup.json",
+          "hash": "sha256:previous",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "github-basic",
+            "source": "github"
+          }
+        }
       }
     },
     {

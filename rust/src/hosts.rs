@@ -417,9 +417,9 @@ fn scope_paths(host: &Host, scope: Scope) -> &[String] {
 
 fn expand_host_path(path: &str, home: &Path, cwd: &Path) -> PathBuf {
     if let Some(rest) = path.strip_prefix("~/") {
-        home.join(rest)
+        home.join(rest.split('/').collect::<PathBuf>())
     } else {
-        cwd.join(path)
+        cwd.join(path.split('/').collect::<PathBuf>())
     }
 }
 

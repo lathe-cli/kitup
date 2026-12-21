@@ -15,7 +15,12 @@ import type {
   TargetResult,
 } from "./types.js";
 import { loadHostSpec, resolveHosts, detectFromHosts } from "./hosts.js";
-import { prepareInstall, runInstall, emptyInstallReport } from "./installer.js";
+import {
+  isInstallWriteError,
+  prepareInstall,
+  runInstall,
+  emptyInstallReport,
+} from "./installer.js";
 
 export const installUxText = {
   skillUse: "skill",
@@ -275,7 +280,15 @@ export async function runBundledSkillInstall(
     workflow.canceled = true;
     return workflow;
   }
-  workflow.report = await runInstall(prepared, true);
+  try {
+    workflow.report = await runInstall(prepared, true);
+  } catch (error) {
+    if (isInstallWriteError(error)) {
+      workflow.report = error.report;
+      error.workflow = workflow;
+    }
+    throw error;
+  }
   return workflow;
 }
 

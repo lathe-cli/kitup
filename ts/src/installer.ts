@@ -2,6 +2,7 @@ import { lstat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type {
   Host,
+  InstallWriteError,
   InstallOptions,
   InstallReport,
   UninstallOptions,
@@ -22,6 +23,7 @@ import {
 } from "./bundle.js";
 import { resolveInstallTargetsForLifecycle } from "./hosts.js";
 import {
+  modeDiffers,
   readMetadata,
   writeManagedSkill,
   ownershipConflict,
@@ -32,6 +34,17 @@ import {
   installedMetadataEqual,
   writeMetadata,
 } from "./storage.js";
+
+export function isInstallWriteError(
+  error: unknown,
+): error is InstallWriteError {
+  if (!(error instanceof Error) || !("report" in error)) return false;
+  const report = error.report as InstallReport | undefined;
+  return (
+    Array.isArray(report?.errors) &&
+    report.errors.some((e) => e?.reason === "write-failed")
+  );
+}
 
 export async function installBundledSkill(
   options: InstallOptions,
@@ -128,7 +141,7 @@ async function isDirectCopy(
       const info = await lstat(path);
       if (
         info.isFile() &&
-        (info.mode & 0o777) !== file.mode &&
+        modeDiffers(info.mode, file.mode) &&
         info.nlink !== 1
       )
         return false;
@@ -184,27 +197,38 @@ export async function runInstall(
         continue;
       }
     }
-    if (exists && !conflict && sameHash) {
-      const repaired = await repairSkillBundle(
-        bundle,
-        target.targetDir,
-        write,
-        base !== undefined,
-      );
-      const metadataChanged =
-        explicit && !installedMetadataEqual(value!, expectedMetadata);
-      if (!repaired && !metadataChanged) {
-        report.skipped.push({ ...result, reason: "unchanged" });
-        continue;
+    try {
+      if (exists && !conflict && sameHash) {
+        const repaired = await repairSkillBundle(
+          bundle,
+          target.targetDir,
+          write,
+          base !== undefined,
+        );
+        const metadataChanged =
+          explicit && !installedMetadataEqual(value!, expectedMetadata);
+        if (!repaired && !metadataChanged) {
+          report.skipped.push({ ...result, reason: "unchanged" });
+          continue;
+        }
+        if (write) await writeMetadata(target.targetDir, expectedMetadata);
+      } else if (write) {
+        await writeManagedSkill(
+          bundle,
+          target.targetDir,
+          expectedMetadata,
+          exists,
+        );
       }
-      if (write) await writeMetadata(target.targetDir, expectedMetadata);
-    } else if (write) {
-      await writeManagedSkill(
-        bundle,
-        target.targetDir,
-        expectedMetadata,
-        exists,
-      );
+    } catch (error) {
+      if (!write || !(error instanceof Error)) throw error;
+      report.errors.push({
+        reason: "write-failed",
+        value: target.targetDir,
+        skillName: target.skillName,
+        ...("hostId" in result ? { hostId: result.hostId } : {}),
+      });
+      throw Object.assign(error, { report });
     }
     report[exists ? "updated" : "installed"].push(result);
   }

@@ -33,7 +33,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "pnpm build && tsc --noEmit && node --experimental-strip-types test/golden.test.ts && node --experimental-strip-types test/module-dir.test.ts"
@@ -42,5 +42,8 @@
     "@types/node": "^24.0.0",
     "prettier": "^3.9.1",
     "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }

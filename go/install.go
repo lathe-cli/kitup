@@ -163,7 +163,7 @@ func (p preparedInstall) isDirectCopy(base, target, hash string) bool {
 		if !directDirectories(target, filepath.Dir(path)) {
 			return false
 		}
-		if stat, err := os.Lstat(path); err == nil && stat.Mode().IsRegular() && stat.Mode().Perm() != file.Mode.Perm() && !hasSingleLink(path, stat) {
+		if stat, err := os.Lstat(path); err == nil && stat.Mode().IsRegular() && modeDiffers(stat.Mode(), file.Mode) && !hasSingleLink(path, stat) {
 			return false
 		}
 	}

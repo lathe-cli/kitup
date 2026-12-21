@@ -230,7 +230,13 @@ def run_bundled_skill_install_with_io(
         result.report = InstallReport()
         result.canceled = True
         return result
-    result.report = _run_install(prepared, write=True)
+    try:
+        result.report = _run_install(prepared, write=True)
+    except OSError as error:
+        if hasattr(error, "report"):
+            result.report = error.report
+            error.workflow = result
+        raise
     return result
 
 

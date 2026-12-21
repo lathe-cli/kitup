@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,6 +78,40 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Test Python SDK
         run: uv run --directory python --python ${{ matrix.python-version }} pytest tests -q
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      KITUP_PLATFORM_CASES: ${{ matrix.os == 'windows-latest' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.7.0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - uses: astral-sh/setup-uv@v5
+      - name: Test TypeScript installs
+        run: |
+          pnpm --dir ts install --frozen-lockfile
+          pnpm --dir ts build
+          node --experimental-strip-types ts/test/golden.test.ts
+      - name: Test Go and Cobra installs
+        run: node scripts/check-go-modules.mjs
+      - name: Test Python installs
+        run: uv run --directory python --python 3.15 --locked pytest tests/golden_test.py -q
+      - name: Test Rust installs
+        run: cargo +stable test --locked --manifest-path rust/Cargo.toml --test golden golden_cases
   check:
     runs-on: ubuntu-latest
     needs:
@@ -87,6 +121,7 @@ jobs:
       - rust
       - python
       - python-compat
+      - platform
     if: ${{ always() }}
     steps:
       - name: Check required jobs

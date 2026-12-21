@@ -221,7 +221,7 @@ def test_github_bundle_uses_fetched_relative_paths(monkeypatch):
             b'{"sha":"abc123","commit":{"tree":{"sha":"tree123"}}}'
         ),
         "https://api.github.com/repos/acme/skills/git/trees/tree123?recursive=1": (
-            b'{"tree":[{"path":"skills/basic/SKILL.md","type":"blob","mode":"100644"},'
+            b'{"truncated":false,"tree":[{"path":"skills/basic/SKILL.md","type":"blob","mode":"100644"},'
             b'{"path":"skills/basic/bin/run.sh","type":"blob","mode":"100755"},'
             b'{"path":"skills/other/SKILL.md","type":"blob","mode":"100644"}]}'
         ),

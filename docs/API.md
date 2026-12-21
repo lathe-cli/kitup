@@ -379,7 +379,7 @@ Install options use the same concepts across languages:
 
 User scope requires an absolute home directory. If `home` is empty or absent, kitup reads `HOME` on Unix or `USERPROFILE` on Windows. If that path is empty, absent, or relative, user target resolution fails. Project scope remains available. Host detection skips home paths when the home directory is invalid.
 
-The `description` in `SKILL.md` must contain 1 to 1,024 Unicode code points after trimming.
+See [bundle validation and install errors](install-errors.md).
 
 The SDKs sort relative paths by UTF-8 byte order before hashing. An existing TypeScript installation may update once if its previous path order differed. As with any update, this replaces the installed files.
 
@@ -482,6 +482,8 @@ Selector semantics:
 - uninstall removes every valid kitup-owned copy for the requested `appId` and skill across the selected hosts' configured paths; unmanaged and other-owner directories are never removed.
 
 ## Reports
+
+See [partial writes](install-errors.md#partial-writes) for error handling.
 
 Install reports include:
 

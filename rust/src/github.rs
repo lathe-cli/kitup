@@ -48,6 +48,12 @@ pub(crate) fn resolve_github_bundle(
         escape_path_part(&options.repo),
         escape_path_part(&tree_sha)
     ))?;
+    if tree["truncated"] != false {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "incomplete github tree",
+        ));
+    }
     let prefix = format!("{root}/");
     let mut files = Vec::new();
     for item in tree["tree"].as_array().into_iter().flatten() {

@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 try:
     from importlib.resources.abc import Traversable
 except ImportError:
@@ -113,7 +115,7 @@ def validate_normalized_skill_bundle(normalized: NormalizedSkillBundle) -> Skill
     except UnicodeDecodeError:
         return SkillInfo(valid=False, error_code="invalid-frontmatter")
 
-    match = re.match(r"^---\r?\n([\s\S]*?)\r?\n---\r?\n", content)
+    match = re.match(r"^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)", content)
     if match is None:
         return SkillInfo(valid=False, error_code="invalid-frontmatter")
 
@@ -121,7 +123,8 @@ def validate_normalized_skill_bundle(normalized: NormalizedSkillBundle) -> Skill
     skill_name = fields.get("name", "")
     description = fields.get("description", "")
     if (
-        not is_valid_skill_name(skill_name)
+        len(skill_name) > 64
+        or not is_valid_skill_name(skill_name)
         or not description
         or len(description) > 1024
     ):
@@ -159,7 +162,10 @@ def normalize_directory_bundle(
         raise KitupError(f"invalid bundle directory: {root}")
     files: list[SkillFile] = []
 
-    for current_root, dirnames, filenames in os.walk(root):
+    def fail(error: OSError) -> None:
+        raise error
+
+    for current_root, dirnames, filenames in os.walk(root, onerror=fail):
         dirnames[:] = sorted(name for name in dirnames if not skip_name(name))
         for filename in sorted(filenames):
             if skip_name(filename):
@@ -219,12 +225,27 @@ def copy_normalized_bundle(files: list[BundleFile], target_dir: str | Path) -> N
 
 
 def _parse_frontmatter(content: str) -> dict[str, str]:
+    try:
+        root = yaml.compose(content, Loader=yaml.BaseLoader)
+    except (yaml.YAMLError, RecursionError):
+        return {}
+    if not isinstance(root, yaml.MappingNode):
+        return {}
     fields: dict[str, str] = {}
-    for line in content.splitlines():
-        if ":" not in line:
+    seen = set()
+    for key, value in root.value:
+        if not isinstance(key, yaml.ScalarNode) or key.value in seen:
+            return {}
+        seen.add(key.value)
+        if key.value not in ("name", "description"):
             continue
-        key, value = line.split(":", 1)
-        fields[key] = value.strip()
+        if not isinstance(value, yaml.ScalarNode) or (
+            value.style is None and value.value in ("~", "null", "Null", "NULL")
+        ):
+            return {}
+        fields[key.value] = (
+            value.value.strip() if key.value == "description" else value.value
+        )
     return fields
 
 

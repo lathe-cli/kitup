@@ -162,7 +162,18 @@ export type InvalidSkillNameError = {
 
 export type InvalidAppIdError = { reason: "invalid-app-id" };
 
+export interface InstallWriteError extends Error {
+  report: InstallReport;
+  workflow?: InstallWorkflowReport;
+}
+
 export type TargetError =
+  | {
+      reason: "write-failed";
+      value: string;
+      skillName: string;
+      hostId?: string;
+    }
   | UnknownHostError
   | UnsupportedScopeError
   | SkillError

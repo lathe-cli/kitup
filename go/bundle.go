@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func DirectoryBundle(dir string) SkillBundle {
@@ -74,17 +76,22 @@ func validateNormalizedSkill(bundle normalizedSkillBundle) SkillInfo {
 		return SkillInfo{Valid: false, ErrorCode: "missing-skill-md"}
 	}
 	text := strings.ReplaceAll(string(file.Contents), "\r\n", "\n")
-	if !strings.HasPrefix(text, "---\n") {
+	if !utf8.Valid(file.Contents) || !strings.HasPrefix(text, "---\n") {
 		return SkillInfo{Valid: false, ErrorCode: "invalid-frontmatter"}
 	}
-	end := strings.Index(text[4:], "\n---\n")
+	end := strings.Index(text[4:]+"\n", "\n---\n")
 	if end < 0 {
 		return SkillInfo{Valid: false, ErrorCode: "invalid-frontmatter"}
 	}
-	fields := parseFrontmatter(text[4 : 4+end])
-	name := fields["name"]
-	description := fields["description"]
-	if !isValidSkillName(name) || description == "" || utf8.RuneCountInString(description) > 1024 {
+	var fields struct {
+		Name        string
+		Description string
+	}
+	if err := yaml.Unmarshal([]byte(text[4:4+end]), &fields); err != nil {
+		return SkillInfo{ErrorCode: "invalid-frontmatter"}
+	}
+	name, description := fields.Name, strings.TrimSpace(fields.Description)
+	if len(name) > 64 || !isValidSkillName(name) || description == "" || utf8.RuneCountInString(description) > 1024 {
 		return SkillInfo{Valid: false, ErrorCode: "invalid-frontmatter"}
 	}
 	return SkillInfo{Valid: true, SkillName: name, Description: description}
@@ -107,17 +114,6 @@ func contentHash(bundle normalizedSkillBundle) string {
 		hash.Write([]byte{0})
 	}
 	return "sha256:" + hex.EncodeToString(hash.Sum(nil))
-}
-
-func parseFrontmatter(content string) map[string]string {
-	fields := map[string]string{}
-	for _, line := range strings.Split(content, "\n") {
-		before, after, ok := strings.Cut(line, ":")
-		if ok {
-			fields[before] = strings.TrimSpace(after)
-		}
-	}
-	return fields
 }
 
 func resolveSkillBundle(bundle SkillBundle) (normalizedSkillBundle, bundleMetadata, error) {

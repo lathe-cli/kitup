@@ -1,7 +1,7 @@
 use crate::github::resolve_github_bundle;
 use crate::types::*;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -79,17 +79,34 @@ pub(crate) fn validate_normalized_skill(bundle: &NormalizedSkillBundle) -> Skill
     let Some(file) = bundle.get("SKILL.md") else {
         return invalid_skill("missing-skill-md");
     };
-    let content = String::from_utf8_lossy(&file.contents).replace("\r\n", "\n");
+    let Ok(text) = std::str::from_utf8(&file.contents) else {
+        return invalid_skill("invalid-frontmatter");
+    };
+    let content = text.replace("\r\n", "\n");
     let Some(rest) = content.strip_prefix("---\n") else {
         return invalid_skill("invalid-frontmatter");
     };
-    let Some(end) = rest.find("\n---\n") else {
+    let Some(frontmatter) = rest
+        .split_once("\n---\n")
+        .map(|(head, _)| head)
+        .or_else(|| rest.strip_suffix("\n---"))
+    else {
         return invalid_skill("invalid-frontmatter");
     };
-    let fields = parse_frontmatter(&rest[..end]);
-    let name = fields.get("name").cloned().unwrap_or_default();
-    let description = fields.get("description").cloned().unwrap_or_default();
-    if !valid_skill_name(&name) || description.is_empty() || description.chars().count() > 1024 {
+    #[derive(serde::Deserialize)]
+    struct Fields {
+        name: String,
+        description: String,
+    }
+    let Ok(Fields { name, description }) = serde_saphyr::from_str(frontmatter) else {
+        return invalid_skill("invalid-frontmatter");
+    };
+    let description = description.trim().to_owned();
+    if name.len() > 64
+        || !valid_skill_name(&name)
+        || description.is_empty()
+        || description.chars().count() > 1024
+    {
         return invalid_skill("invalid-frontmatter");
     }
     SkillInfo {
@@ -113,14 +130,6 @@ pub(crate) fn content_hash(bundle: &NormalizedSkillBundle) -> String {
         hash.update([0]);
     }
     format!("sha256:{:x}", hash.finalize())
-}
-
-fn parse_frontmatter(content: &str) -> HashMap<String, String> {
-    content
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| (key.into(), value.trim().into()))
-        .collect()
 }
 
 fn invalid_skill(reason: &str) -> SkillInfo {
@@ -284,7 +293,16 @@ pub(crate) fn mode_bits(metadata: &fs::Metadata) -> Option<u32> {
     Some(metadata.permissions().mode() & 0o777)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub(crate) fn mode_bits(metadata: &fs::Metadata) -> Option<u32> {
+    Some(if metadata.permissions().readonly() {
+        0o444
+    } else {
+        0o666
+    })
+}
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn mode_bits(_metadata: &fs::Metadata) -> Option<u32> {
     None
 }
@@ -295,7 +313,18 @@ pub(crate) fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub(crate) fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+    let mut permissions = fs::metadata(path)?.permissions();
+    let readonly = mode & 0o200 == 0;
+    if permissions.readonly() == readonly {
+        return Ok(());
+    }
+    permissions.set_readonly(readonly);
+    fs::set_permissions(path, permissions)
+}
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn set_mode(_path: &Path, _mode: u32) -> io::Result<()> {
     Ok(())
 }
