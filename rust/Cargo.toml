@@ -1,6 +1,6 @@
 [package]
 name = "kitup"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 edition = "2021"
 description = "Shared installer SDK for bundled Agent Skills."
 license = "Apache-2.0"
