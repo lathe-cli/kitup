@@ -94,10 +94,14 @@ pub fn status_bundled_skill(options: &StatusOptions) -> io::Result<StatusReport>
         match state {
             MetadataState::Missing => report.missing.push(result),
             MetadataState::Conflict(reason) => report.conflicts.push(with_reason(result, reason)),
-            MetadataState::Managed(metadata) => report.installed.push(InstalledTarget {
-                target: result,
-                metadata: *metadata,
-            }),
+            MetadataState::Managed(metadata) => match entry_reason(&result.target_dir) {
+                Some("missing") => report.missing.push(result),
+                Some(reason) => report.conflicts.push(with_reason(result, reason)),
+                None => report.installed.push(InstalledTarget {
+                    target: result,
+                    metadata: *metadata,
+                }),
+            },
         }
     }
     Ok(report)
@@ -256,11 +260,23 @@ pub(crate) fn run_install(
                 continue;
             }
         }
+        if matches!(state, MetadataState::Managed(_)) {
+            let entry = entry_reason(&target.target_dir);
+            if entry == Some("unmanaged") || (entry == Some("missing") && base.is_none()) {
+                report.conflicts.push(with_reason(result, "unmanaged"));
+                continue;
+            }
+        }
         match state {
             MetadataState::Managed(previous) if same_hash => {
-                let repaired =
-                    repair_skill_bundle_modes(&prepared.bundle, &target.target_dir, write)?;
-                if repaired || (prepared.explicit && previous.as_ref() != metadata) {
+                let repaired = repair_skill_bundle(
+                    &prepared.bundle,
+                    &target.target_dir,
+                    write,
+                    base.is_some(),
+                )?;
+                let metadata_changed = prepared.explicit && previous.as_ref() != metadata;
+                if repaired || metadata_changed {
                     if write {
                         if base.is_some() && cfg!(not(unix)) {
                             replace_metadata(&target.target_dir, metadata)?;
@@ -390,17 +406,44 @@ fn copy_skill_bundle(bundle: &NormalizedSkillBundle, dest: &Path) -> io::Result<
     Ok(())
 }
 
-fn repair_skill_bundle_modes(
+fn entry_reason(dir: &Path) -> Option<&'static str> {
+    match dir.join("SKILL.md").symlink_metadata() {
+        Ok(info) if info.is_file() => None,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some("missing"),
+        _ => Some("unmanaged"),
+    }
+}
+
+fn repair_skill_bundle(
     bundle: &NormalizedSkillBundle,
     dest: &Path,
     write: bool,
+    can_restore: bool,
 ) -> io::Result<bool> {
     let mut repaired = false;
     for (path, file) in bundle {
         let to = dest.join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
         let metadata = match fs::symlink_metadata(&to) {
             Ok(metadata) => metadata,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if path == "SKILL.md" {
+                    if !can_restore {
+                        return Err(error);
+                    }
+                    repaired = true;
+                    if write {
+                        let tmp = make_staging_dir(&to)?;
+                        let src = tmp.join(path);
+                        let result = fs::write(&src, &file.contents)
+                            .and_then(|()| set_mode(&src, file.mode))
+                            .and_then(|()| fs::hard_link(&src, &to));
+                        let cleanup = fs::remove_dir_all(tmp);
+                        result?;
+                        cleanup?;
+                    }
+                }
+                continue;
+            }
             Err(error) => return Err(error),
         };
         if metadata.is_file() && mode_bits(&metadata).is_some_and(|mode| mode != file.mode) {

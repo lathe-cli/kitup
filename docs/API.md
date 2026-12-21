@@ -171,6 +171,8 @@ Optional Cobra adapter module: `github.com/lathe-cli/kitup/go-cobra`
 
 Use `skill install --json` to write the full `InstallWorkflowReport` to stdout. Prompts and the human-readable summary go to stderr. Check `dryRun` and `canceled` before treating planned changes as completed writes.
 
+If a write fails, the Go workflow stops and returns the original error and a partial report. The `plan` lists all planned changes. The `report` lists completed changes and identifies the failed directory in `errors[].value` with `reason: "write-failed"`. Cobra writes this JSON once and exits with a nonzero status. For a shared directory, match `errors[].value` to the planned `targetDir` to find all `hostIds`. Earlier writes remain in place. An error before the workflow has a report can leave stdout empty.
+
 Set `Options.SkillName` when mounting the lifecycle commands. Both commands accept `--scope` and repeatable `--agent`; status also accepts `--json`, while uninstall accepts `--json` and `--yes`. A non-TTY uninstall without `--yes` fails before mutation. In TTY mode, uninstall renders the owned targets and confirms before calling the core API. JSON output keeps prompts off stdout.
 
 ## Rust
@@ -375,6 +377,8 @@ Install options use the same concepts across languages:
 - `force`: overwrite unmanaged or different-owner target directories instead of reporting conflicts
 - `home`, `cwd`, `hostsFile`: optional test and embedding overrides
 
+User scope requires an absolute home directory. If `home` is empty or absent, kitup reads `HOME` on Unix or `USERPROFILE` on Windows. If that path is empty, absent, or relative, user target resolution fails. Project scope remains available. Host detection skips home paths when the home directory is invalid.
+
 The `description` in `SKILL.md` must contain 1 to 1,024 Unicode code points after trimming.
 
 The SDKs sort relative paths by UTF-8 byte order before hashing. An existing TypeScript installation may update once if its previous path order differed. As with any update, this replaces the installed files.
@@ -403,6 +407,8 @@ Use `withBundleMetadata` / `WithBundleMetadata` / `with_bundle_metadata` with th
 `InstalledMetadata` is the normalized public type returned by the reader API and included in each installed status entry. A missing target returns no metadata. An existing directory with missing or malformed ownership metadata returns an error from the reader and an `unmanaged` conflict from status.
 
 Status is local and offline. `StatusReport` contains `installed`, `missing`, `conflicts`, and `errors`, using the same host selection and compatible-path rules as install and uninstall. It does not resolve or fetch a GitHub bundle.
+
+If an owned directory lacks `SKILL.md`, status lists it under `missing`. With a matching bundle hash, the plan reports `updated`. Installation restores only the missing entry and keeps other files. This repair requires a file system that supports hard links. Uninstall still uses the ownership metadata to identify the directory. Cobra refuses to uninstall if status reports a conflict, such as a symbolic link in place of the entry.
 
 Core uninstall revalidates `appId` and `skillName` after atomically moving the target to a same-parent quarantine path. A changed, malformed, or mismatched target is restored and reported as a conflict instead of being deleted. There is no implicit uninstall force mode.
 
@@ -466,7 +472,7 @@ In TTY mode, zero detected hosts prompts from all supported hosts. One detected 
 Selector semantics:
 
 - For each selected host, plan, install, and update target every existing copy with matching `appId` and `skillName` in the selected scope.
-- When a host has multiple managed copies of the skill, refresh requires real directories below the scope root and a regular `.kitup.json` file. A linked path reports an `unmanaged` conflict even with `--force`.
+- For multiple managed copies or a missing entry, refresh requires real directories below the scope root and a regular `.kitup.json` file. An existing `SKILL.md` must be a regular file. A symbolic link in a required path causes an `unmanaged` conflict even with `--force`.
 - Without a matching copy, the SDK selects one target per host. It uses the first managed copy of the same skill, then the first existing directory, then the first configured path. Ownership checks still apply.
 - The public target resolver has no `appId` and uses the single-target rule. Use the plan API to preview all updates.
 - `agents: "auto"` detects a host when any of its non-generic detection paths exists; shared roots such as `.agents` do not identify a host by themselves.

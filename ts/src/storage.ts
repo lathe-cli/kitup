@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   lstat,
+  link,
   readFile,
   rename,
   rm,
@@ -102,10 +103,21 @@ async function copySkillBundle(bundle: NormalizedSkillBundle, dest: string) {
   }
 }
 
-export async function repairSkillBundleModes(
+export async function entryReason(dir: string) {
+  try {
+    return (await lstat(join(dir, "SKILL.md"))).isFile()
+      ? undefined
+      : "unmanaged";
+  } catch (error: any) {
+    return error.code === "ENOENT" ? "missing" : "unmanaged";
+  }
+}
+
+export async function repairSkillBundle(
   bundle: NormalizedSkillBundle,
   dest: string,
   write: boolean,
+  canRestore: boolean,
 ) {
   let repaired = false;
   for (const file of bundle) {
@@ -114,8 +126,21 @@ export async function repairSkillBundleModes(
     try {
       info = await lstat(target);
     } catch (error: any) {
-      if (error.code === "ENOENT") continue;
-      throw error;
+      if (error.code !== "ENOENT") throw error;
+      if (file.path === "SKILL.md") {
+        if (!canRestore) throw error;
+        repaired = true;
+        if (write) {
+          const tmp = await makeStagingDir(target);
+          try {
+            await copySkillBundle([file], tmp);
+            await link(join(tmp, file.path), target);
+          } finally {
+            await rm(tmp, { recursive: true, force: true });
+          }
+        }
+      }
+      continue;
     }
     if (info.isFile() && (info.mode & 0o777) !== file.mode) {
       repaired = true;

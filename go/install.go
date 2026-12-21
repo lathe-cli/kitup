@@ -74,6 +74,9 @@ func StatusBundledSkill(opts StatusOptions) (StatusReport, error) {
 	}
 	report := StatusReport{Installed: []InstalledTarget{}, Missing: []TargetResult{}, Conflicts: []TargetStatus{}, Errors: errs}
 	for target, reason := range targets {
+		if reason == "" {
+			reason = entryReason(target.TargetDir)
+		}
 		switch reason {
 		case "missing":
 			report.Missing = append(report.Missing, target.TargetResult)
@@ -182,23 +185,31 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 			report.Conflicts = append(report.Conflicts, withReason(result, reason))
 			continue
 		}
-		if reason == "" && meta.Hash == p.metadata.Hash {
-			repaired, repairErr := repairSkillBundleModes(p.bundle, target.TargetDir, write)
-			if repairErr != nil {
-				return report, repairErr
+		if reason == "" {
+			entry := entryReason(target.TargetDir)
+			if entry == "unmanaged" || (entry == "missing" && !refresh) {
+				report.Conflicts = append(report.Conflicts, withReason(result, "unmanaged"))
+				continue
 			}
+		}
+		if reason == "" && meta.Hash == p.metadata.Hash {
+			var repaired bool
+			repaired, err = repairSkillBundle(p.bundle, target.TargetDir, write, refresh)
 			metadataChanged := p.explicit && !installedMetadataEqual(meta, p.metadata)
-			if !repaired && !metadataChanged {
+			if err == nil && !repaired && !metadataChanged {
 				report.Skipped = append(report.Skipped, withReason(result, "unchanged"))
 				continue
 			}
-			if write {
+			if err == nil && write {
 				err = writeMetadata(target.TargetDir, p.metadata)
 			}
 		} else if write {
 			err = writeManagedSkill(p.bundle, target.TargetDir, p.metadata, reason != "missing")
 		}
 		if err != nil {
+			if write {
+				report.Errors = append(report.Errors, ReportError{Reason: "write-failed", Value: target.TargetDir, HostID: result.HostID, SkillName: target.SkillName})
+			}
 			return report, err
 		}
 		if reason == "missing" {

@@ -11,6 +11,7 @@ import {
   readdir,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -37,6 +38,8 @@ export async function runGoldenCases(execute) {
   ).expected.resolvedHostIds;
   const root = await mkdtemp(join(tmpdir(), "kitup-golden-"));
   const servers = [];
+  const homeKey = process.platform === "win32" ? "USERPROFILE" : "HOME";
+  const previousHome = process.env[homeKey];
   const previousEnv = githubEnv.map((key) => process.env[key]);
   try {
     const requests = [];
@@ -51,7 +54,7 @@ export async function runGoldenCases(execute) {
         if (expected.selection?.[key] === "*")
           expected.selection[key] = allHostIds;
       }
-      options.home = home;
+      if (options.home !== "." && options.home !== "") options.home = home;
       options.cwd = cwd;
       options.hostsFile = resolve(repo, options.hostsFile ?? "spec/hosts.json");
       if (options.skillBundleDir)
@@ -67,6 +70,8 @@ export async function runGoldenCases(execute) {
         await rm(given.copySkillBundleTo, { recursive: true, force: true });
         await cp(bundleDir, given.copySkillBundleTo, { recursive: true });
       }
+      for (const [path, target] of Object.entries(given.symlinks ?? {}))
+        await symlink(target, path);
       for (const [path, mode] of Object.entries(given.fileModes ?? {}))
         await chmod(path, parseInt(mode, 8));
       for (const metadata of [given.metadata, expected.metadata]) {
@@ -97,6 +102,7 @@ export async function runGoldenCases(execute) {
       expectations.push(expected);
     }
 
+    delete process.env[homeKey];
     let results;
     if (typeof execute === "function") {
       results = [];
@@ -139,6 +145,7 @@ export async function runGoldenCases(execute) {
     }
     console.log(`ok: ${cases.length} shared golden cases`);
   } finally {
+    if (previousHome !== undefined) process.env[homeKey] = previousHome;
     setGithubEnv(
       Object.fromEntries(
         githubEnv.map((key, index) => [key, previousEnv[index]]),

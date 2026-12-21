@@ -235,10 +235,7 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		}
 	}
 	result.Report, err = prepared.run(true)
-	if err != nil {
-		return InstallWorkflowReport{}, err
-	}
-	return result, nil
+	return result, err
 }
 
 func resolveWorkflowScope(reader *bufio.Reader, out io.Writer, requested Scope, scopeSet, promptScope bool, defaultScope Scope, yes, stdinTTY bool) (Scope, InstallSelection, error) {

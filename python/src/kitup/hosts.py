@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from ._hosts_generated import DEFAULT_HOSTS_SPEC_JSON
@@ -114,6 +115,11 @@ def resolve_hosts(
     return resolved, errors
 
 
+def _home_directory(options: BaseOptions) -> Path:
+    key = "USERPROFILE" if os.name == "nt" else "HOME"
+    return Path(options.home or os.environ.get(key, ""))
+
+
 def detect_hosts(options: BaseOptions, scope: Scope | None = None) -> list[Host]:
     return _detect_hosts(options, scope, load_host_spec(options.hosts_file).hosts)
 
@@ -121,7 +127,7 @@ def detect_hosts(options: BaseOptions, scope: Scope | None = None) -> list[Host]
 def _detect_hosts(
     options: BaseOptions, scope: Scope | None, hosts: list[Host]
 ) -> list[Host]:
-    home = Path(options.home).expanduser() if options.home else Path.home()
+    home = _home_directory(options)
     cwd = Path(options.cwd) if options.cwd else Path.cwd()
     detected = [host for host in hosts if _detect_path_exists(host, home=home, cwd=cwd)]
 
@@ -139,7 +145,7 @@ def _canonical_scope_path(
     host: Host, *, scope: Scope, home: Path, cwd: Path
 ) -> Path | None:
     paths = host.user_skills_dirs if scope == "user" else host.project_skills_dirs
-    if not paths:
+    if not paths or (scope == "user" and not home.is_absolute()):
         return None
     return _expand_host_path(paths[0], home=home, cwd=cwd)
 
@@ -149,6 +155,7 @@ def _detect_path_exists(host: Host, *, home: Path, cwd: Path) -> bool:
         _expand_host_path(path, home=home, cwd=cwd).exists()
         for path in host.detect
         if path not in _GENERIC_DETECT_PATHS
+        and (not path.startswith("~/") or home.is_absolute())
     )
 
 
@@ -204,9 +211,11 @@ def _lifecycle_scope_paths(
             if metadata.get("appId") == app_id:
                 owned.append(root)
     if owned:
-        if managed > 1 and refresh_roots is not None:
+        if refresh_roots is not None:
             for root in owned:
-                refresh_roots[root / skill_name] = home if scope == "user" else cwd
+                directory = root / skill_name
+                if managed > 1 or not (directory / "SKILL.md").exists():
+                    refresh_roots[directory] = home if scope == "user" else cwd
         return owned
     fallback = choose_scope_path(
         host,
@@ -245,8 +254,10 @@ def _resolve_install_targets_with_errors(
 
     if hosts is None:
         hosts = load_host_spec(options.hosts_file).hosts
-    home = Path(options.home).expanduser() if options.home else Path.home()
+    home = _home_directory(options)
     cwd = Path(options.cwd) if options.cwd else Path.cwd()
+    if scope == "user" and not home.is_absolute():
+        raise KitupError("user scope requires an absolute home directory")
     if agents in (None, "auto"):
         selected = _detect_hosts(options, scope, hosts)
         errors: list[TargetError] = []

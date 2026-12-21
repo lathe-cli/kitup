@@ -118,11 +118,11 @@ pub fn detect_hosts(options: &BaseOptions, scope: Option<Scope>) -> io::Result<V
 fn detect_from_hosts(hosts: &[Host], scope: Option<Scope>, home: &Path, cwd: &Path) -> Vec<Host> {
     let mut detected = Vec::new();
     for host in hosts {
-        if host
-            .detect
-            .iter()
-            .any(|path| !is_generic_detect_path(path) && expand_host_path(path, home, cwd).exists())
-        {
+        if host.detect.iter().any(|path| {
+            !is_generic_detect_path(path)
+                && (!path.starts_with("~/") || home.is_absolute())
+                && expand_host_path(path, home, cwd).exists()
+        }) {
             detected.push(host.clone());
         }
     }
@@ -226,6 +226,12 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
         None => load_host_spec(options.hosts_file.as_deref())?,
     };
     let (home, cwd) = defaults(options)?;
+    if scope == Scope::User && !home.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "user scope requires an absolute home directory",
+        ));
+    }
     let (selected, mut errors) = match agents {
         AgentSelector::Auto => (detect_from_hosts(&hosts, Some(scope), &home, &cwd), vec![]),
         _ => resolve_hosts(agents, &hosts),
@@ -327,6 +333,9 @@ pub(crate) fn hosts_by_id(hosts: &[Host], ids: &[String]) -> Vec<Host> {
 }
 
 fn canonical_scope_path(host: &Host, scope: Scope, home: &Path, cwd: &Path) -> Option<PathBuf> {
+    if scope == Scope::User && !home.is_absolute() {
+        return None;
+    }
     let paths = scope_paths(host, scope);
     paths.first().map(|path| expand_host_path(path, home, cwd))
 }
@@ -380,13 +389,16 @@ fn lifecycle_scope_paths(
         }
     }
     if !owned.is_empty() {
-        if let Some(roots) = refresh_roots.filter(|_| managed > 1) {
+        if let Some(roots) = refresh_roots {
             let base = match scope {
                 Scope::User => home,
                 Scope::Project => cwd,
             };
             for root in &owned {
-                roots.insert(root.join(skill_name), base.to_path_buf());
+                let dir = root.join(skill_name);
+                if managed > 1 || !dir.join("SKILL.md").exists() {
+                    roots.insert(dir, base.to_path_buf());
+                }
             }
         }
         return owned;
@@ -412,14 +424,12 @@ fn expand_host_path(path: &str, home: &Path, cwd: &Path) -> PathBuf {
 }
 
 fn defaults(options: &BaseOptions) -> io::Result<(PathBuf, PathBuf)> {
-    let home = match &options.home {
-        Some(home) => home.clone(),
-        None => PathBuf::from(
-            std::env::var("HOME")
-                .or_else(|_| std::env::var("USERPROFILE"))
-                .unwrap_or_default(),
-        ),
-    };
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home = options
+        .home
+        .clone()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os(key).unwrap_or_default()));
     let cwd = match &options.cwd {
         Some(cwd) => cwd.clone(),
         None => std::env::current_dir()?,

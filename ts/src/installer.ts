@@ -26,7 +26,8 @@ import {
   writeManagedSkill,
   ownershipConflict,
   removeManagedSkill,
-  repairSkillBundleModes,
+  entryReason,
+  repairSkillBundle,
   installedMetadata,
   installedMetadataEqual,
   writeMetadata,
@@ -173,11 +174,22 @@ export async function runInstall(
       report.conflicts.push({ ...result, reason: conflict });
       continue;
     }
+    if (exists && !conflict) {
+      const entry = await entryReason(target.targetDir);
+      if (
+        entry === "unmanaged" ||
+        (entry === "missing" && base === undefined)
+      ) {
+        report.conflicts.push({ ...result, reason: "unmanaged" });
+        continue;
+      }
+    }
     if (exists && !conflict && sameHash) {
-      const repaired = await repairSkillBundleModes(
+      const repaired = await repairSkillBundle(
         bundle,
         target.targetDir,
         write,
+        base !== undefined,
       );
       const metadataChanged =
         explicit && !installedMetadataEqual(value!, expectedMetadata);
@@ -241,8 +253,10 @@ export async function statusBundledSkill(
     errors: [],
   };
   for await (const { target, metadata } of ownedTargets(options, report)) {
-    if (metadata) report.installed.push({ ...target, metadata });
-    else report.missing.push(target);
+    const reason = metadata && (await entryReason(target.targetDir));
+    if (!metadata || reason === "missing") report.missing.push(target);
+    else if (reason) report.conflicts.push({ ...target, reason });
+    else report.installed.push({ ...target, metadata });
   }
   return report;
 }

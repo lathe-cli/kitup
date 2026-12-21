@@ -196,6 +196,27 @@ func TestUninstallCommandJSONKeepsPromptOffStdout(t *testing.T) {
 	}
 }
 
+func TestUninstallConfirmsOwnedDirectoryWithoutEntry(t *testing.T) {
+	home := t.TempDir()
+	installBasic(t, home)
+	dir := filepath.Join(home, ".agents", "skills", "basic")
+	if err := os.Remove(filepath.Join(dir, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd := NewUninstallCommand(Options{
+		AppID: "example-cli", SkillName: "basic", Home: home, StdinTTY: true,
+		In: strings.NewReader("y\n"), Out: &out,
+	})
+	cmd.SetArgs([]string{"--agent", "codex"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) || !strings.Contains(out.String(), dir) {
+		t.Fatalf("expected confirmation and removal of %s, got %q, %v", dir, out.String(), err)
+	}
+}
+
 func installBasic(t *testing.T, home string) {
 	t.Helper()
 	report, err := kitup.InstallBundledSkill(kitup.InstallOptions{
@@ -218,4 +239,31 @@ func basicBundle() kitup.SkillBundle {
 		Path:     "SKILL.md",
 		Contents: []byte("---\nname: basic\ndescription: Basic fixture.\n---\n"),
 	}})
+}
+
+func TestInstallJSONReportsPartialWrite(t *testing.T) {
+	home := t.TempDir()
+	blocked := filepath.Join(home, ".claude")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd := NewSkillCommand(Options{AppID: "example-cli", Bundle: basicBundle(), Home: home, Out: &out})
+	cmd.SetArgs([]string{"install", "--agent", "codex", "--agent", "claude-code", "--yes", "--force", "--json"})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected an installation failure")
+	}
+	var result kitup.InstallWorkflowReport
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Plan.Installed)+len(result.Plan.Updated) != 2 ||
+		len(result.Report.Installed) != 1 || result.Report.Installed[0].HostID != "codex" ||
+		len(result.Report.Errors) != 1 || result.Report.Errors[0].Reason != "write-failed" ||
+		result.Report.Errors[0].Value != filepath.Join(blocked, "skills", "basic") {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if _, err := os.Stat(filepath.Join(result.Report.Installed[0].TargetDir, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
 }
