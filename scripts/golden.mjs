@@ -208,6 +208,11 @@ async function assertCase(actual, expected) {
   for (const [key, value] of Object.entries(expected.workflow ?? {}))
     assert.deepEqual(actual.workflow[key], value, `workflow.${key}`);
   if (expected.plannedTargets) {
+    assert.deepEqual(
+      actual.workflow.plan.errors,
+      [],
+      "write errors must not change the plan",
+    );
     const { installed, updated } = actual.workflow.plan;
     assert.deepEqual(
       [...installed, ...updated].map((target) => target.targetDir).sort(),

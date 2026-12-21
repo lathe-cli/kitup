@@ -222,7 +222,7 @@ def _run_install(
     if isinstance(prepared, InstallReport):
         return prepared
     desired = prepared.metadata
-    report = InstallReport(errors=prepared.errors)
+    report = InstallReport(errors=prepared.errors.copy())
     for target in prepared.targets:
         target_dir = Path(target.target_dir)
         metadata = read_install_metadata(target_dir)

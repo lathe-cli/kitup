@@ -159,7 +159,7 @@ export async function runInstall(
   if ("installed" in prepared) return prepared;
   const { bundle, targets, errors, expectedMetadata, explicit, force } =
     prepared;
-  const report = emptyInstallReport(errors);
+  const report = emptyInstallReport([...errors]);
   for (const target of targets) {
     const result = targetResult(target);
     const { exists, value } = await readMetadata(target.targetDir);

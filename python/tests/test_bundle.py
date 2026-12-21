@@ -1,7 +1,9 @@
 import hashlib
+import os
 from pathlib import Path
 
 from kitup import (
+    plan_bundled_skill,
     InstallOptions,
     compute_bundle_content_hash,
     directory_bundle,
@@ -89,6 +91,30 @@ def test_resources_bundle_skips_transient_files(tmp_path):
         ).hexdigest()
     )
     assert digest == expected
+
+
+def test_directory_read_failure_preserves_install(
+    install_options, tmp_path, monkeypatch
+):
+    scripts = tmp_path / "skill" / "scripts"
+    scripts.mkdir()
+    (scripts / "tool").write_bytes(b"original")
+    target = Path(install_bundled_skill(install_options).installed[0].target_dir)
+    metadata = (target / ".kitup.json").read_bytes()
+    scandir = os.scandir
+
+    def inaccessible(path):
+        if path == str(scripts):
+            raise PermissionError(path)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", inaccessible)
+    for action in (plan_bundled_skill, install_bundled_skill):
+        report = action(install_options)
+        assert [error.reason for error in report.errors] == ["invalid-skill-bundle"]
+        assert not report.updated
+        assert (target / "scripts" / "tool").read_bytes() == b"original"
+        assert (target / ".kitup.json").read_bytes() == metadata
 
 
 def test_resources_bundle_skips_symlinked_directories(tmp_path):
