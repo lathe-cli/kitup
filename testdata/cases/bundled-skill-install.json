@@ -1416,6 +1416,294 @@
       }
     },
     {
+      "id": "user-scope-no-home",
+      "operation": "uninstall",
+      "description": "Rejects user scope without a home directory before automatic host selection.",
+      "options": {
+        "appId": "example-cli",
+        "skillName": "basic",
+        "scope": "user",
+        "agents": "auto",
+        "home": "",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {},
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "id": "user-scope-invalid-home",
+      "operation": "status",
+      "description": "Rejects a relative home before resolving any user target.",
+      "options": {
+        "appId": "example-cli",
+        "skillName": "basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": ".",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {},
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "id": "plan-missing-entry",
+      "operation": "plan",
+      "description": "Plans a repair without writing the missing entry or replacing its directory.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          },
+          "hash": "from-skill-bundle-dir"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic/SKILL.md"
+        ]
+      }
+    },
+    {
+      "id": "repair-missing-entry",
+      "operation": "install",
+      "description": "Restores a missing entry while preserving local files in the owned directory.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          },
+          "hash": "from-skill-bundle-dir"
+        },
+        "files": {
+          "$HOME/.agents/skills/basic/local.txt": "local"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/basic/SKILL.md",
+          "$HOME/.agents/skills/basic/local.txt"
+        ],
+        "fileModes": {
+          "$HOME/.agents/skills/basic/SKILL.md": "644"
+        }
+      }
+    },
+    {
+      "id": "entry-is-directory",
+      "operation": "update",
+      "description": "Refuses to replace a non-file entry even when force is requested.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE",
+        "force": true
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic/SKILL.md"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          },
+          "hash": "from-skill-bundle-dir"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "unmanaged"
+            }
+          ],
+          "errors": []
+        }
+      }
+    },
+    {
+      "id": "entry-is-dangling-link",
+      "operation": "update",
+      "description": "Refuses to repair an entry through a dangling link even for a single owned copy.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE",
+        "force": true
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          },
+          "hash": "from-skill-bundle-dir"
+        },
+        "symlinks": {
+          "$HOME/.agents/skills/basic/SKILL.md": "$WORKSPACE/outside"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "unmanaged"
+            }
+          ],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$WORKSPACE/outside"
+        ]
+      }
+    },
+    {
+      "id": "status-missing-entry",
+      "operation": "status",
+      "description": "Reports a missing entry even when ownership metadata remains.",
+      "options": {
+        "appId": "example-cli",
+        "skillName": "basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "files": {
+          "$HOME/.agents/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:abc",
+            "sourceId": "example-cli:basic",
+            "cliVersion": "1.2.3",
+            "cliRevision": "abc123",
+            "provenance": {
+              "channel": "stable"
+            }
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "missing": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic"
+            }
+          ],
+          "conflicts": [],
+          "errors": []
+        }
+      }
+    },
+    {
       "id": "unchanged-noop",
       "operation": "install",
       "description": "Skips a kitup-owned target when its metadata hash matches the bundled skill.",
@@ -3587,7 +3875,9 @@
         "dirs": [
           "$HOME/.codex"
         ],
-        "files": {},
+        "files": {
+          "$HOME/.agents/skills/github-basic/SKILL.md": "---\nname: github-basic\ndescription: GitHub sourced skill.\n---\n"
+        },
         "metadata": {
           "path": "$HOME/.agents/skills/github-basic/.kitup.json",
           "hash": "from-github-bundle",
@@ -4397,7 +4687,8 @@
             "provenance": {
               "channel": "stable"
             }
-          }
+          },
+          "$HOME/.agents/skills/basic/SKILL.md": "---\nname: basic\ndescription: Validate kitup installation behavior. Use when testing bundled skill copy, metadata, and nested resource handling.\n---\n\n# Basic Skill\n\nUse `references/guide.md` for the expected behavior.\n\nUse `assets/template.json` as fixture data when a test needs a bundled resource.\n\nRun `scripts/helper.sh` only when an embedding test explicitly asks for script behavior.\n"
         }
       },
       "expected": {

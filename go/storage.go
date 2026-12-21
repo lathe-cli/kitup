@@ -129,15 +129,54 @@ func copySkillBundle(bundle normalizedSkillBundle, dest string) error {
 	return nil
 }
 
-func repairSkillBundleModes(bundle normalizedSkillBundle, dest string, write bool) (bool, error) {
+func entryReason(dir string) string {
+	info, err := os.Lstat(filepath.Join(dir, "SKILL.md"))
+	if os.IsNotExist(err) {
+		return "missing"
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return "unmanaged"
+	}
+	return ""
+}
+
+func restoreEntry(path string, file SkillFile) error {
+	tmp, err := makeStagingDir(path)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	src := filepath.Join(tmp, "SKILL.md")
+	if err := os.WriteFile(src, file.Contents, file.Mode.Perm()); err != nil {
+		return err
+	}
+	if err := os.Chmod(src, file.Mode.Perm()); err != nil {
+		return err
+	}
+	return os.Link(src, path)
+}
+
+func repairSkillBundle(bundle normalizedSkillBundle, dest string, write, canRestore bool) (bool, error) {
 	repaired := false
 	for _, file := range bundle.Files {
 		to := filepath.Join(dest, filepath.FromSlash(file.Path))
 		info, err := os.Lstat(to)
-		if err != nil {
-			if os.IsNotExist(err) {
+		if os.IsNotExist(err) {
+			if file.Path != "SKILL.md" {
 				continue
 			}
+			if !canRestore {
+				return false, err
+			}
+			repaired = true
+			if write {
+				if err := restoreEntry(to, file); err != nil {
+					return false, err
+				}
+			}
+			continue
+		}
+		if err != nil {
 			return false, err
 		}
 		if info.Mode().IsRegular() && info.Mode().Perm() != file.Mode.Perm() {

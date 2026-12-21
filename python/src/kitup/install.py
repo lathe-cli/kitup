@@ -235,9 +235,17 @@ def _run_install(
         if exists and conflict and (base is not None or not prepared.force):
             report.conflicts.append(target_status(target, conflict))
             continue
+        if exists and not conflict:
+            entry = _entry_reason(target_dir)
+            if entry == "unmanaged" or (entry == "missing" and base is None):
+                report.conflicts.append(target_status(target, "unmanaged"))
+                continue
         if exists and not conflict and same_hash:
-            repaired = repair_bundle_modes(prepared.files, target_dir, write=write)
-            if not repaired and not (prepared.explicit and metadata != desired):
+            repaired = _repair_bundle(
+                prepared.files, target_dir, write=write, can_restore=base is not None
+            )
+            metadata_changed = prepared.explicit and metadata != desired
+            if not repaired and not metadata_changed:
                 report.skipped.append(target_status(target, "unchanged"))
                 continue
             if write:
@@ -250,8 +258,21 @@ def _run_install(
     return report
 
 
-def repair_bundle_modes(
-    files: list[BundleFile], target_dir: Path, *, write: bool
+def _entry_reason(directory: Path) -> str | None:
+    try:
+        return (
+            None
+            if stat.S_ISREG((directory / "SKILL.md").lstat().st_mode)
+            else "unmanaged"
+        )
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unmanaged"
+
+
+def _repair_bundle(
+    files: list[BundleFile], target_dir: Path, *, write: bool, can_restore: bool
 ) -> bool:
     repaired = False
     for file in files:
@@ -259,6 +280,16 @@ def repair_bundle_modes(
         try:
             mode = destination.lstat().st_mode
         except FileNotFoundError:
+            if file.path == "SKILL.md":
+                if not can_restore:
+                    raise
+                repaired = True
+                if write:
+                    with tempfile.TemporaryDirectory(dir=target_dir) as tmp:
+                        source = Path(tmp) / file.path
+                        source.write_bytes(file.bytes)
+                        source.chmod(file.mode)
+                        destination.hardlink_to(source)
             continue
         if stat.S_ISREG(mode) and mode & 0o777 != file.mode:
             repaired = True
@@ -316,8 +347,11 @@ def status_bundled_skill(options: StatusOptions) -> StatusReport:
     report = StatusReport()
     for target, metadata in _owned_targets(options, report):
         result = target_result(target)
-        if metadata is None:
+        reason = _entry_reason(Path(target.target_dir)) if metadata else None
+        if metadata is None or reason == "missing":
             report.missing.append(result)
+        elif reason:
+            report.conflicts.append(target_status(target, reason))
         else:
             report.installed.append(
                 InstalledTarget(

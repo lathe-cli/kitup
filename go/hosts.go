@@ -118,7 +118,7 @@ func detectHosts(hosts []Host, scope Scope, home, cwd string) []Host {
 	detected := []Host{}
 	for _, host := range hosts {
 		for _, path := range host.Detect {
-			if isGenericDetectPath(path) {
+			if isGenericDetectPath(path) || (strings.HasPrefix(path, "~/") && !filepath.IsAbs(home)) {
 				continue
 			}
 			if detectionPathExists(expandHostPath(path, home, cwd)) {
@@ -203,6 +203,9 @@ func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, 
 		}
 	}
 	home, cwd := defaults(opts)
+	if scope == UserScope && !filepath.IsAbs(home) {
+		return nil, nil, nil, fmt.Errorf("user scope requires an absolute home directory")
+	}
 	selected, errs := ResolveHosts(agents, hosts)
 	if agents.Kind == "" || agents.Kind == "auto" {
 		selected = detectHosts(hosts, scope, home, cwd)
@@ -213,13 +216,16 @@ func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, 
 		if appID != "" {
 			var managed int
 			roots, managed = lifecycleScopePaths(host, scope, home, cwd, skillName, appID)
-			if managed > 1 && refreshRoots != nil {
+			if managed > 0 && refreshRoots != nil {
 				base := cwd
 				if scope == UserScope {
 					base = home
 				}
 				for _, root := range roots {
-					refreshRoots[filepath.Join(root, skillName)] = filepath.Clean(base)
+					dir := filepath.Join(root, skillName)
+					if managed > 1 || !exists(filepath.Join(dir, "SKILL.md")) {
+						refreshRoots[dir] = filepath.Clean(base)
+					}
 				}
 			}
 		} else if root := chooseScopePath(host, scope, home, cwd, skillName); root != "" {
@@ -322,7 +328,7 @@ func hostsByID(hosts []Host, ids []string) []Host {
 
 func canonicalScopePath(host Host, scope Scope, home, cwd string) string {
 	paths := scopePaths(host, scope)
-	if len(paths) == 0 {
+	if len(paths) == 0 || (scope == UserScope && !filepath.IsAbs(home)) {
 		return ""
 	}
 	return expandHostPath(paths[0], home, cwd)

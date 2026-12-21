@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, parse } from "node:path";
 import { defaultHostsSpecJson } from "./hosts.generated.js";
 import type {
   Scope,
@@ -119,6 +118,14 @@ export async function resolveHosts(options: {
   return { hosts: [...resolvedHosts.values()], errors };
 }
 
+function homeDirectory(options: BaseOptions) {
+  const windows = process.platform === "win32";
+  const home = options.home || process.env[windows ? "USERPROFILE" : "HOME"];
+  if (!home || !isAbsolute(home) || (windows && parse(home).root.length === 1))
+    return "";
+  return home;
+}
+
 export async function detectHosts(
   options: BaseOptions & { scope?: Scope } = {},
 ): Promise<Host[]> {
@@ -132,13 +139,17 @@ export async function detectFromHosts(
   options: BaseOptions & { scope?: Scope },
   hosts: Host[],
 ) {
-  const home = options.home ?? homedir();
+  const home = homeDirectory(options);
   const cwd = options.cwd ?? process.cwd();
   const detected: Host[] = [];
 
   for (const host of hosts) {
     for (const detectPath of host.detect) {
-      if (isGenericDetectPath(detectPath)) continue;
+      if (
+        isGenericDetectPath(detectPath) ||
+        (detectPath.startsWith("~/") && !home)
+      )
+        continue;
       if (await exists(expandHostPath(detectPath, home, cwd))) {
         detected.push(host);
         break;
@@ -176,8 +187,10 @@ export async function resolveInstallTargetsForLifecycle(
   }
 
   hosts ??= (await loadHostSpec(options.hostsFile)).hosts;
-  const home = options.home ?? homedir();
+  const home = homeDirectory(options);
   const cwd = options.cwd ?? process.cwd();
+  if (options.scope === "user" && !home)
+    throw new Error("user scope requires an absolute home directory");
   const agents = options.agents ?? "auto";
   const { hosts: selected, errors }: { hosts: Host[]; errors: TargetError[] } =
     agents === "auto"
@@ -234,6 +247,7 @@ function canonicalScopePath(
   cwd: string,
 ) {
   const paths = scopePaths(host, scope);
+  if (scope === "user" && !home) return undefined;
   return paths[0] ? expandHostPath(paths[0], home, cwd) : undefined;
 }
 
@@ -254,8 +268,12 @@ async function chooseScopePaths(
         if (value.appId === appId) owned.push(root);
       }
     }
-    if (managed > 1 && refreshRoots) {
-      for (const root of owned) refreshRoots.set(join(root, skillName), base);
+    if (refreshRoots) {
+      for (const root of owned) {
+        const dir = join(root, skillName);
+        if (managed > 1 || !(await exists(join(dir, "SKILL.md"))))
+          refreshRoots.set(dir, base);
+      }
     }
     if (owned.length) return owned;
   }

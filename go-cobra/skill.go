@@ -126,6 +126,21 @@ func NewUninstallCommand(opts Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			missing := status.Missing[:0]
+			for _, target := range status.Missing {
+				meta, present, err := kitup.ReadInstalledMetadata(target.TargetDir)
+				switch {
+				case err != nil || (present && meta.SkillName != query.SkillName):
+					status.Conflicts = append(status.Conflicts, kitup.TargetStatus{TargetResult: target, Reason: "unmanaged"})
+				case !present:
+					missing = append(missing, target)
+				case meta.AppID != query.AppID:
+					status.Conflicts = append(status.Conflicts, kitup.TargetStatus{TargetResult: target, Reason: "owner-mismatch"})
+				default:
+					status.Installed = append(status.Installed, kitup.InstalledTarget{TargetResult: target, Metadata: meta})
+				}
+			}
+			status.Missing = missing
 			if len(status.Conflicts)+len(status.Errors) > 0 {
 				report := uninstallReportFromStatus(status)
 				if err := emit(report); err != nil {
@@ -213,13 +228,13 @@ func NewInstallCommand(opts Options) *cobra.Command {
 				Out:          promptOut,
 				Err:          errOutput(cmd, opts),
 			})
+			if jsonOutput && (err == nil || len(report.Report.Errors) > 0) {
+				if outputErr := writeJSON(output(cmd, opts), report); outputErr != nil {
+					return errors.Join(err, outputErr)
+				}
+			}
 			if err != nil {
 				return err
-			}
-			if jsonOutput {
-				if err := writeJSON(output(cmd, opts), report); err != nil {
-					return err
-				}
 			}
 			return kitup.InstallWorkflowError(report)
 		},
