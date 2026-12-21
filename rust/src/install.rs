@@ -63,6 +63,7 @@ fn lifecycle_targets<'a>(
             Some(app_id),
             None,
             None,
+            false,
         )?;
         *errors = report_errors(issues);
         targets
@@ -130,11 +131,12 @@ pub(crate) struct PreparedInstall {
     pub(crate) github_source: Option<String>,
     bundle: NormalizedSkillBundle,
     pub(crate) metadata: InstalledMetadata,
-    targets: Vec<TargetGroup>,
+    pub(crate) targets: Vec<TargetGroup>,
     refresh_roots: HashMap<PathBuf, PathBuf>,
     errors: Vec<Value>,
     explicit: bool,
     force: bool,
+    installed_only: bool,
 }
 
 pub(crate) fn prepare_install(
@@ -143,6 +145,9 @@ pub(crate) fn prepare_install(
 ) -> io::Result<Result<PreparedInstall, Value>> {
     if options.app_id.is_empty() {
         return Ok(Err(json!({ "reason": "invalid-app-id" })));
+    }
+    if options.installed_only && options.force {
+        return Ok(Err(json!({ "reason": "installed-only-force" })));
     }
     let (bundle, bundle_metadata) = match resolve_skill_bundle(&options.skill_bundle) {
         Ok(value) => value,
@@ -175,6 +180,7 @@ pub(crate) fn prepare_install(
         Some(&options.app_id),
         Some(&mut refresh_roots),
         hosts,
+        options.installed_only,
     )?;
     Ok(Ok(PreparedInstall {
         github_source: bundle_metadata.github_source,
@@ -185,6 +191,7 @@ pub(crate) fn prepare_install(
         errors,
         explicit: bundle_metadata.explicit,
         force: options.force,
+        installed_only: options.installed_only,
     }))
 }
 
@@ -291,8 +298,12 @@ pub(crate) fn run_install(
             report.conflicts.push(with_reason(result, "unmanaged"));
             continue;
         }
+        if prepared.installed_only && matches!(state, MetadataState::Missing) {
+            report.skipped.push(with_reason(result, "missing"));
+            continue;
+        }
         if let MetadataState::Conflict(reason) = &state {
-            if base.is_some() || !prepared.force {
+            if prepared.installed_only || base.is_some() || !prepared.force {
                 report.conflicts.push(with_reason(result, reason));
                 continue;
             }
@@ -322,7 +333,12 @@ pub(crate) fn run_install(
                                 write_metadata(&target.target_dir, metadata)?;
                             }
                         }
-                        report.updated.push(result);
+                        let update_reason = if repaired {
+                            "repair"
+                        } else {
+                            "metadata-changed"
+                        };
+                        report.updated.push(with_reason(result, update_reason));
                     } else {
                         report.skipped.push(with_reason(result, "unchanged"));
                     }
@@ -338,7 +354,7 @@ pub(crate) fn run_install(
                         )?;
                     }
                     if replace {
-                        report.updated.push(result);
+                        report.updated.push(with_reason(result, "content-changed"));
                     } else {
                         report.installed.push(result);
                     }

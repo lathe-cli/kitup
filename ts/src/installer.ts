@@ -12,6 +12,7 @@ import type {
   TargetGroup,
   TargetResult,
   TargetError,
+  UpdateReason,
 } from "./types.js";
 import {
   resolveSkillBundle,
@@ -60,6 +61,8 @@ export async function planBundledSkill(
 
 export async function prepareInstall(options: InstallOptions, hosts?: Host[]) {
   if (!options.appId) return emptyInstallReport([{ reason: "invalid-app-id" }]);
+  if (options.installedOnly && options.force)
+    return emptyInstallReport([{ reason: "installed-only-force" }]);
 
   const cwd = options.cwd ?? process.cwd();
   let bundle: NormalizedSkillBundle;
@@ -90,6 +93,7 @@ export async function prepareInstall(options: InstallOptions, hosts?: Host[]) {
     options.appId,
     refreshRoots,
     hosts,
+    Boolean(options.installedOnly),
   );
   const expectedMetadata = installedMetadata(
     options.appId,
@@ -106,6 +110,7 @@ export async function prepareInstall(options: InstallOptions, hosts?: Host[]) {
     githubSource: bundleMetadata.githubSource,
     explicit: bundleMetadata.explicit,
     force: options.force,
+    installedOnly: Boolean(options.installedOnly),
   };
 }
 
@@ -157,8 +162,15 @@ export async function runInstall(
   write: boolean,
 ): Promise<InstallReport> {
   if ("installed" in prepared) return prepared;
-  const { bundle, targets, errors, expectedMetadata, explicit, force } =
-    prepared;
+  const {
+    bundle,
+    targets,
+    errors,
+    expectedMetadata,
+    explicit,
+    force,
+    installedOnly,
+  } = prepared;
   const report = emptyInstallReport([...errors]);
   for (const target of targets) {
     const result = targetResult(target);
@@ -176,6 +188,10 @@ export async function runInstall(
       report.conflicts.push({ ...result, reason: "unmanaged" });
       continue;
     }
+    if (installedOnly && !exists) {
+      report.skipped.push({ ...result, reason: "missing" });
+      continue;
+    }
     const conflict = exists
       ? ownershipConflict(
           value,
@@ -183,7 +199,7 @@ export async function runInstall(
           expectedMetadata.skillName,
         )
       : undefined;
-    if (conflict && (base !== undefined || !force)) {
+    if (conflict && (installedOnly || base !== undefined || !force)) {
       report.conflicts.push({ ...result, reason: conflict });
       continue;
     }
@@ -197,6 +213,7 @@ export async function runInstall(
         continue;
       }
     }
+    let updateReason: UpdateReason = "content-changed";
     try {
       if (exists && !conflict && sameHash) {
         const repaired = await repairSkillBundle(
@@ -211,6 +228,7 @@ export async function runInstall(
           report.skipped.push({ ...result, reason: "unchanged" });
           continue;
         }
+        updateReason = repaired ? "repair" : "metadata-changed";
         if (write) await writeMetadata(target.targetDir, expectedMetadata);
       } else if (write) {
         await writeManagedSkill(
@@ -230,7 +248,8 @@ export async function runInstall(
       });
       throw Object.assign(error, { report });
     }
-    report[exists ? "updated" : "installed"].push(result);
+    if (exists) report.updated.push({ ...result, reason: updateReason });
+    else report.installed.push(result);
   }
 
   return report;

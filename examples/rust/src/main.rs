@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         scope: Scope::User,
         agents: AgentSelector::Auto,
         force: false,
+        installed_only: false,
     })?;
 
     println!("{}", serde_json::to_string(&report)?);

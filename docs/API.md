@@ -379,7 +379,7 @@ Install options use the same concepts across languages:
 
 User scope requires an absolute home directory. If `home` is empty or absent, kitup reads `HOME` on Unix or `USERPROFILE` on Windows. If that path is empty, absent, or relative, user target resolution fails. Project scope remains available. Host detection skips home paths when the home directory is invalid.
 
-See [bundle validation and install errors](install-errors.md).
+See [install errors](install-errors.md) and [installed-only](installed-only.md).
 
 The SDKs sort relative paths by UTF-8 byte order before hashing. An existing TypeScript installation may update once if its previous path order differed. As with any update, this replaces the installed files.
 
@@ -502,6 +502,6 @@ Uninstall reports include:
 
 TypeScript returns typed report objects. Go exposes `InstallReport`, `UninstallReport`, `TargetResult`, `TargetStatus`, and `ReportError`. Rust exposes `InstallReport`, `UninstallReport`, `TargetResult`, `TargetStatus`, and `ReportError`.
 
-The serialized JSON report shape is the same across TypeScript, Go, Rust, and Python. `installed`, `updated`, and `removed` contain target results. `skipped` and `conflicts` contain target results plus `reason`.
+The serialized JSON report shape is the same across TypeScript, Go, Rust, and Python. `installed` and `removed` contain target results. `updated`, `skipped`, and `conflicts` contain target results plus `reason`.
 
 Conflict is the safe default. A target directory without matching `.kitup.json` ownership metadata is reported as a conflict, not overwritten unless `force` / `--force` is explicit.

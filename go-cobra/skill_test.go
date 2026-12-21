@@ -267,3 +267,48 @@ func TestInstallJSONReportsPartialWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInstallInstalledOnlyDryRunAndRefresh(t *testing.T) {
+	home := t.TempDir()
+	installBasic(t, home)
+	updatedBundle := kitup.FilesBundle([]kitup.SkillFile{{
+		Path:     "SKILL.md",
+		Contents: []byte("---\nname: basic\ndescription: Updated fixture.\n---\n"),
+	}})
+	var dryOut, dryErr bytes.Buffer
+	dryCmd := NewSkillCommand(Options{AppID: "example-cli", Bundle: updatedBundle, Home: home, Out: &dryOut, Err: &dryErr})
+	dryCmd.SetArgs([]string{"install", "--installed-only", "--dry-run", "--json"})
+	if err := dryCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var dryReport kitup.InstallWorkflowReport
+	if err := json.Unmarshal(dryOut.Bytes(), &dryReport); err != nil {
+		t.Fatal(err)
+	}
+	if !dryReport.DryRun || len(dryReport.Plan.Installed) != 0 || len(dryReport.Plan.Updated) != 1 || dryReport.Plan.Updated[0].Reason != "content-changed" {
+		t.Fatalf("unexpected dry-run report: %+v", dryReport)
+	}
+
+	var runOut bytes.Buffer
+	runCmd := NewSkillCommand(Options{AppID: "example-cli", Bundle: updatedBundle, Home: home, Out: &runOut})
+	runCmd.SetArgs([]string{"install", "--installed-only", "--yes", "--json"})
+	if err := runCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var runReport kitup.InstallWorkflowReport
+	if err := json.Unmarshal(runOut.Bytes(), &runReport); err != nil {
+		t.Fatal(err)
+	}
+	if len(runReport.Report.Installed) != 0 || len(runReport.Report.Updated) != 1 || runReport.Report.Updated[0].Reason != "content-changed" {
+		t.Fatalf("unexpected refresh report: %+v", runReport)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "basic")); !os.IsNotExist(err) {
+		t.Fatalf("expected claude-code untouched, got %v", err)
+	}
+
+	forceCmd := NewSkillCommand(Options{AppID: "example-cli", Bundle: updatedBundle, Home: home, Out: &bytes.Buffer{}})
+	forceCmd.SetArgs([]string{"install", "--installed-only", "--force"})
+	if err := forceCmd.Execute(); err == nil {
+		t.Fatal("expected --installed-only --force to fail")
+	}
+}

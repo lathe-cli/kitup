@@ -210,12 +210,13 @@ func NewInstallCommand(opts Options) *cobra.Command {
 			}
 			report, err := kitup.RunBundledSkillInstall(kitup.InstallWorkflowOptions{
 				InstallOptions: kitup.InstallOptions{
-					BaseOptions: baseOptions(opts),
-					AppID:       opts.AppID,
-					SkillBundle: opts.Bundle,
-					Scope:       parsed.Scope,
-					Agents:      parsed.Agents,
-					Force:       parsed.Force,
+					BaseOptions:   baseOptions(opts),
+					AppID:         opts.AppID,
+					SkillBundle:   opts.Bundle,
+					Scope:         parsed.Scope,
+					Agents:        parsed.Agents,
+					Force:         parsed.Force,
+					InstalledOnly: parsed.InstalledOnly,
 				},
 				Yes:          parsed.Yes,
 				DryRun:       parsed.DryRun,
@@ -245,6 +246,7 @@ func NewInstallCommand(opts Options) *cobra.Command {
 	cmd.Flags().BoolVarP(&flags.Yes, "yes", "y", false, kitup.InstallUX.YesFlag)
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Write a structured JSON report")
 	cmd.Flags().BoolVar(&flags.Force, "force", false, kitup.InstallUX.ForceFlag)
+	cmd.Flags().BoolVar(&flags.InstalledOnly, "installed-only", false, kitup.InstallUX.InstalledOnlyFlag)
 	return cmd
 }
 

@@ -16,8 +16,9 @@ The v0.1 product is deliberately small:
 - copy bundled skill files
 - write `.kitup.json` ownership metadata
 - update or uninstall only kitup-owned installs
+- detect offline bundle/metadata drift and refresh only existing kitup-owned installs (`installedOnly`)
 - refuse unsafe overwrite conflicts
-- return structured reports
+- return structured reports (including update reasons)
 - enforce parity through shared golden cases
 
 Do not turn kitup into a marketplace, registry client, package manager, MCP server, GUI, agent runtime integration layer, or arbitrary skill installer. Only first-party public GitHub bundle resolution is inside v0.1 behavior. Other remote installs, private GitHub auth, marketplace search, plugin systems, `AGENTS.md` mutation, script execution, and symlink-first workflows are outside v0.1 unless this boundary and golden cases are changed first.

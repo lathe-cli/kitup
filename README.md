@@ -27,7 +27,8 @@ mycli skill install
 - resolve safe CLI install selection before writing
 - validate bundled skills
 - install from a local directory, embedded bundle tree, or public GitHub bundle directory
-- copy, update, and uninstall kitup-owned installs
+- copy, update, refresh existing installs (`--installed-only`), and uninstall kitup-owned installs
+- detect offline bundle or build metadata drift through dry-run plans (`updated[].reason`)
 - inspect installed ownership and CLI build metadata without parsing files directly
 - refuse unsafe overwrite conflicts
 - return structured install, status, and uninstall reports

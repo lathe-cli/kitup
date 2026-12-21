@@ -71,6 +71,7 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 	install := InstallOptions{
 		BaseOptions: base, AppID: lifecycle.AppID, SkillBundle: skillBundleFromOptions(opts),
 		Scope: lifecycle.Scope, Agents: lifecycle.Agents, Force: boolValue(opts["force"]),
+		InstalledOnly: boolValue(opts["installedOnly"]),
 	}
 	switch request.Operation {
 	case "resolve-hosts":
@@ -91,11 +92,12 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 		parsed := ParseInstallFlags(InstallFlagValues{
 			Scope: stringValue(opts["scope"]), ScopeSet: boolValue(opts["scopeSet"]) || opts["scope"] != nil,
 			Agents: stringSlice(opts["agents"]), Yes: boolValue(opts["yes"]), DryRun: boolValue(opts["dryRun"]), Force: install.Force,
+			InstalledOnly: install.InstalledOnly,
 		})
 		ids := append([]string{}, parsed.Agents.IDs...)
 		return map[string]any{"parsed": map[string]any{
 			"scope": parsed.Scope, "scopeSet": parsed.ScopeSet, "agentKind": parsed.Agents.Kind, "agentIds": ids,
-			"yes": parsed.Yes, "dryRun": parsed.DryRun, "force": parsed.Force, "errors": parsed.Errors,
+			"yes": parsed.Yes, "dryRun": parsed.DryRun, "force": parsed.Force, "installedOnly": parsed.InstalledOnly, "errors": parsed.Errors,
 		}}, nil
 	case "resolve-install-selection":
 		selection, err := ResolveInstallSelection(InstallSelectionOptions{

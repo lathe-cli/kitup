@@ -18,22 +18,24 @@ type AgentSelector struct {
 }
 
 type InstallFlagValues struct {
-	Scope    string
-	ScopeSet bool
-	Agents   []string
-	Yes      bool
-	DryRun   bool
-	Force    bool
+	Scope         string
+	ScopeSet      bool
+	Agents        []string
+	Yes           bool
+	DryRun        bool
+	Force         bool
+	InstalledOnly bool
 }
 
 type ParsedInstallFlags struct {
-	Scope    Scope
-	ScopeSet bool
-	Agents   AgentSelector
-	Yes      bool
-	DryRun   bool
-	Force    bool
-	Errors   []map[string]any
+	Scope         Scope
+	ScopeSet      bool
+	Agents        AgentSelector
+	Yes           bool
+	DryRun        bool
+	Force         bool
+	InstalledOnly bool
+	Errors        []map[string]any
 }
 
 type InstallWorkflowExit struct {
@@ -61,11 +63,12 @@ type BaseOptions struct {
 
 type InstallOptions struct {
 	BaseOptions
-	AppID       string
-	SkillBundle SkillBundle
-	Scope       Scope
-	Agents      AgentSelector
-	Force       bool
+	AppID         string
+	SkillBundle   SkillBundle
+	Scope         Scope
+	Agents        AgentSelector
+	Force         bool
+	InstalledOnly bool
 }
 
 type UninstallOptions struct {
@@ -169,7 +172,7 @@ type ReportError struct {
 
 type InstallReport struct {
 	Installed []TargetResult `json:"installed"`
-	Updated   []TargetResult `json:"updated"`
+	Updated   []TargetStatus `json:"updated"`
 	Skipped   []TargetStatus `json:"skipped"`
 	Conflicts []TargetStatus `json:"conflicts"`
 	Errors    []ReportError  `json:"errors"`

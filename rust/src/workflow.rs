@@ -18,6 +18,7 @@ pub struct InstallUxText {
     pub dry_run_flag: &'static str,
     pub yes_flag: &'static str,
     pub force_flag: &'static str,
+    pub installed_only_flag: &'static str,
     pub select_scope: &'static str,
     pub scope_prompt: &'static str,
     pub invalid_scope_selection: &'static str,
@@ -44,6 +45,7 @@ pub const INSTALL_UX: InstallUxText = InstallUxText {
     dry_run_flag: "Show install plan without writing",
     yes_flag: "Skip prompts and accept policy-selected targets",
     force_flag: "Overwrite unsafe target conflicts",
+    installed_only_flag: "Update only existing kitup-owned installs",
     select_scope: "Select install scope:",
     scope_prompt: "Scope (user/project)",
     invalid_scope_selection: "Invalid scope selection.",
@@ -64,6 +66,12 @@ pub fn parse_install_flags(flags: InstallFlagValues) -> ParsedInstallFlags {
     let mut errors = Vec::new();
     let scope = parse_scope_flag(flags.scope.as_deref(), &mut errors);
     let agents = agent_selector_from_flags(&flags.agents, &mut errors);
+    if flags.installed_only && flags.force {
+        errors.push(json!({
+            "flag": "installed-only",
+            "reason": "installed-only-force"
+        }));
+    }
     ParsedInstallFlags {
         scope,
         scope_set: flags.scope_set || flags.scope.is_some(),
@@ -71,6 +79,7 @@ pub fn parse_install_flags(flags: InstallFlagValues) -> ParsedInstallFlags {
         yes: flags.yes,
         dry_run: flags.dry_run,
         force: flags.force,
+        installed_only: flags.installed_only,
         errors,
     }
 }
@@ -175,22 +184,43 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
     input: &mut R,
     output: &mut W,
 ) -> io::Result<InstallWorkflowReport> {
-    let (scope, scope_error) = resolve_workflow_scope(input, output, options)?;
+    let installed_only = options.install.installed_only;
+    let implicit_installed_only = installed_only
+        && matches!(
+            options.install.agents,
+            AgentSelector::Auto | AgentSelector::All
+        );
+    let (scope, scope_error) = if installed_only {
+        (
+            Some(if options.scope_set {
+                options.install.scope
+            } else {
+                options.default_scope.unwrap_or(options.install.scope)
+            }),
+            None,
+        )
+    } else {
+        resolve_workflow_scope(input, output, options)?
+    };
     let (selection, hosts) = match scope_error {
         Some(error) => (error, vec![]),
         None => {
             let hosts = load_host_spec(options.install.base.hosts_file.as_deref())?;
-            let selection = select_hosts(
-                &InstallSelectionOptions {
-                    base: options.install.base.clone(),
-                    scope,
-                    agents: Some(options.install.agents.clone()),
-                    yes: options.yes,
-                    stdin_tty: options.stdin_tty,
-                    current_agent: options.current_agent.clone(),
-                },
-                &hosts,
-            )?;
+            let selection = if implicit_installed_only {
+                install_selection(vec![], vec![], !options.yes && options.stdin_tty, vec![])
+            } else {
+                select_hosts(
+                    &InstallSelectionOptions {
+                        base: options.install.base.clone(),
+                        scope,
+                        agents: Some(options.install.agents.clone()),
+                        yes: options.yes,
+                        stdin_tty: options.stdin_tty,
+                        current_agent: options.current_agent.clone(),
+                    },
+                    &hosts,
+                )?
+            };
             (selection, hosts)
         }
     };
@@ -220,9 +250,23 @@ pub fn run_bundled_skill_install_with_io<R: BufRead, W: Write>(
         }
     }
     let mut install = options.install.clone();
-    install.agents = AgentSelector::Explicit(workflow.selection.selected_host_ids.clone());
+    if !implicit_installed_only {
+        install.agents = AgentSelector::Explicit(workflow.selection.selected_host_ids.clone());
+    }
     install.scope = scope.unwrap();
     let prepared = prepare_install(&install, Some(hosts))?;
+    if implicit_installed_only {
+        if let Ok(prepared_ok) = &prepared {
+            let mut seen = HashSet::new();
+            workflow.selection.selected_host_ids = prepared_ok
+                .targets
+                .iter()
+                .flat_map(|target| target.host_ids.iter())
+                .filter(|id| seen.insert((*id).clone()))
+                .cloned()
+                .collect();
+        }
+    }
     workflow.plan = run_install(&prepared, false)?;
     workflow.report = workflow.plan.clone();
     let plan = &workflow.plan;
@@ -437,7 +481,11 @@ fn render_install_summary<W: Write>(
             _ => {}
         }
     }
-    for item in report.installed.iter().chain(&report.updated) {
+    for item in report
+        .installed
+        .iter()
+        .chain(report.updated.iter().map(|status| &status.target))
+    {
         for host in summary_hosts(item) {
             writeln!(
                 output,

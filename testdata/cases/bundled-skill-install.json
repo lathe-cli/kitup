@@ -196,6 +196,7 @@
           "yes": false,
           "dryRun": false,
           "force": false,
+          "installedOnly": false,
           "errors": []
         }
       }
@@ -230,6 +231,7 @@
           "yes": true,
           "dryRun": true,
           "force": true,
+          "installedOnly": false,
           "errors": []
         }
       }
@@ -256,6 +258,7 @@
           "yes": false,
           "dryRun": false,
           "force": false,
+          "installedOnly": false,
           "errors": []
         }
       }
@@ -284,6 +287,7 @@
           "yes": false,
           "dryRun": false,
           "force": false,
+          "installedOnly": false,
           "errors": [
             {
               "flag": "scope",
@@ -1487,7 +1491,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "repair"
             }
           ],
           "skipped": [],
@@ -1538,7 +1543,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "repair"
             }
           ],
           "skipped": [],
@@ -1850,7 +1856,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "repair"
             }
           ],
           "skipped": [],
@@ -1902,7 +1909,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "repair"
             }
           ],
           "skipped": [],
@@ -2141,12 +2149,14 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "content-changed"
             },
             {
               "hostId": "claude-code",
               "skillName": "basic",
-              "targetDir": "$HOME/.claude/skills/basic"
+              "targetDir": "$HOME/.claude/skills/basic",
+              "reason": "content-changed"
             }
           ],
           "skipped": [],
@@ -2317,12 +2327,14 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "content-changed"
             },
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.codex/skills/basic"
+              "targetDir": "$HOME/.codex/skills/basic",
+              "reason": "content-changed"
             }
           ],
           "skipped": [],
@@ -2384,7 +2396,8 @@
             {
               "hostId": "cursor",
               "skillName": "basic",
-              "targetDir": "$WORKSPACE/.cursor/skills/basic"
+              "targetDir": "$WORKSPACE/.cursor/skills/basic",
+              "reason": "content-changed"
             }
           ],
           "skipped": [],
@@ -2564,7 +2577,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "content-changed"
             }
           ],
           "skipped": [],
@@ -4059,7 +4073,8 @@
             {
               "hostId": "codex",
               "skillName": "github-mode",
-              "targetDir": "$HOME/.agents/skills/github-mode"
+              "targetDir": "$HOME/.agents/skills/github-mode",
+              "reason": "repair"
             }
           ],
           "skipped": [],
@@ -4994,7 +5009,8 @@
             {
               "hostId": "codex",
               "skillName": "basic",
-              "targetDir": "$HOME/.agents/skills/basic"
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "metadata-changed"
             }
           ],
           "skipped": [],
@@ -5310,6 +5326,689 @@
         "throws": true,
         "filesAbsent": [
           "$HOME/.agents/skills/atomic-failure"
+        ]
+      }
+    },
+    {
+      "id": "parse-install-flags-installed-only",
+      "operation": "parse-install-flags",
+      "description": "Parses --installed-only without errors when force is false.",
+      "options": {
+        "scope": "user",
+        "installedOnly": true,
+        "yes": true
+      },
+      "given": {
+        "dirs": [],
+        "files": {}
+      },
+      "expected": {
+        "parsed": {
+          "scope": "user",
+          "scopeSet": true,
+          "agentKind": "auto",
+          "agentIds": [],
+          "yes": true,
+          "dryRun": false,
+          "force": false,
+          "installedOnly": true,
+          "errors": []
+        }
+      }
+    },
+    {
+      "id": "parse-install-flags-installed-only-force-error",
+      "operation": "parse-install-flags",
+      "description": "Rejects combining --installed-only with --force.",
+      "options": {
+        "force": true,
+        "installedOnly": true
+      },
+      "given": {
+        "dirs": [],
+        "files": {}
+      },
+      "expected": {
+        "parsed": {
+          "scope": "user",
+          "scopeSet": false,
+          "agentKind": "auto",
+          "agentIds": [],
+          "yes": false,
+          "dryRun": false,
+          "force": true,
+          "installedOnly": true,
+          "errors": [
+            {
+              "flag": "installed-only",
+              "reason": "installed-only-force"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "installed-only-unchanged-noop",
+      "operation": "install",
+      "description": "Skips unchanged owned installs in installedOnly mode without installing into other hosts.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex",
+          "$HOME/.claude",
+          "$HOME/.agents"
+        ],
+        "files": {},
+        "copySkillBundleTo": "$HOME/.agents/skills/basic",
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "hash": "from-skill-bundle-dir",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [
+            {
+              "hostIds": [
+                "cline",
+                "codex",
+                "cursor",
+                "dexto",
+                "droid",
+                "fx",
+                "gemini-cli",
+                "github-copilot",
+                "goose",
+                "kilo",
+                "kimi-cli",
+                "loaf",
+                "opencode",
+                "pi",
+                "roo",
+                "rovo",
+                "sarvam-code",
+                "universal",
+                "warp",
+                "zed"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "unchanged"
+            }
+          ],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.claude/skills/basic/SKILL.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-plan-content-changed",
+      "operation": "plan",
+      "description": "Plans content drift updates only for existing owned installs without writing.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "files": {
+          "$HOME/.agents/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$HOME/.agents/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "content-changed"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic/references/guide.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-install-content-changed",
+      "operation": "install",
+      "description": "Refreshes outdated owned installs in installedOnly mode without creating new installs.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex",
+          "claude-code"
+        ],
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "files": {
+          "$HOME/.agents/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$HOME/.agents/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "content-changed"
+            }
+          ],
+          "skipped": [
+            {
+              "hostId": "claude-code",
+              "skillName": "basic",
+              "targetDir": "$HOME/.claude/skills/basic",
+              "reason": "missing"
+            }
+          ],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.agents/skills/basic/references/guide.md"
+        ],
+        "filesAbsent": [
+          "$HOME/.claude/skills/basic/SKILL.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-metadata-changed",
+      "operation": "plan",
+      "description": "Reports metadata-changed when skill bytes match but explicit build metadata differs.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "bundleMetadata": {
+          "sourceId": "example-cli:basic",
+          "cliVersion": "2.0.0",
+          "cliRevision": "newrev"
+        },
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents"
+        ],
+        "files": {},
+        "copySkillBundleTo": "$HOME/.agents/skills/basic",
+        "metadata": {
+          "path": "$HOME/.agents/skills/basic/.kitup.json",
+          "hash": "from-skill-bundle-dir",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "sourceId": "example-cli:basic",
+            "cliVersion": "1.0.0",
+            "cliRevision": "oldrev"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "metadata-changed"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "id": "installed-only-repair-missing-entry",
+      "operation": "install",
+      "description": "Repairs a missing SKILL.md on an owned copy in installedOnly mode.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex/skills/basic"
+        ],
+        "files": {
+          "$HOME/.codex/skills/basic/notes.txt": "keep\n"
+        },
+        "metadata": {
+          "path": "$HOME/.codex/skills/basic/.kitup.json",
+          "hash": "from-skill-bundle-dir",
+          "fields": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostIds": [
+                "codex",
+                "warp"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.codex/skills/basic",
+              "reason": "repair"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.codex/skills/basic/SKILL.md",
+          "$HOME/.codex/skills/basic/notes.txt"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-auto-scans-undetectable-host-and-ignores-unowned",
+      "operation": "install",
+      "description": "Scans all scope-supporting hosts in installedOnly auto mode, updating undetectable hosts while ignoring unowned directories and unsupported-scope hosts.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.config/agents/skills/basic",
+          "$HOME/.claude/skills/basic",
+          "$HOME/.cursor/skills/basic"
+        ],
+        "files": {
+          "$HOME/.config/agents/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$HOME/.config/agents/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          },
+          "$HOME/.claude/skills/basic/SKILL.md": "---\nname: basic\ndescription: Unmanaged.\n---\n",
+          "$HOME/.cursor/skills/basic/SKILL.md": "---\nname: basic\ndescription: Other owner.\n---\n",
+          "$HOME/.cursor/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "other-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:other"
+          }
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostIds": [
+                "amp",
+                "replit",
+                "universal"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.config/agents/skills/basic",
+              "reason": "content-changed"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.config/agents/skills/basic/references/guide.md"
+        ],
+        "filesAbsent": [
+          "$HOME/.claude/skills/basic/references/guide.md",
+          "$HOME/.cursor/skills/basic/references/guide.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-explicit-unsupported-scope-error",
+      "operation": "plan",
+      "description": "Preserves unsupported-scope errors when an unsupported host is explicitly selected in installedOnly mode.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "eve"
+        ],
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [],
+        "files": {}
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": [
+            {
+              "hostId": "eve",
+              "skillName": "basic",
+              "scope": "user",
+              "reason": "unsupported-scope"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "installed-only-explicit-missing-skips",
+      "operation": "install",
+      "description": "Skips missing explicit targets in installedOnly mode instead of creating new installs.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [],
+        "files": {}
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [
+            {
+              "hostId": "codex",
+              "skillName": "basic",
+              "targetDir": "$HOME/.agents/skills/basic",
+              "reason": "missing"
+            }
+          ],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic/SKILL.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-force-rejected",
+      "operation": "install",
+      "description": "Rejects installedOnly combined with force in core install without writing.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": [
+          "codex"
+        ],
+        "force": true,
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.agents/skills/basic"
+        ],
+        "files": {
+          "$HOME/.agents/skills/basic/SKILL.md": "---\nname: basic\ndescription: Unmanaged.\n---\n"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": [
+            {
+              "reason": "installed-only-force"
+            }
+          ]
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic/references/guide.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-empty-noop",
+      "operation": "install",
+      "description": "Returns an empty report without errors when no owned copies exist in installedOnly scan mode.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex"
+        ],
+        "files": {}
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.agents/skills/basic/SKILL.md"
+        ]
+      }
+    },
+    {
+      "id": "installed-only-symlink-entry-conflict",
+      "operation": "install",
+      "description": "Refuses to write when an owned copy has a symlinked SKILL.md entry in installedOnly mode.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "agents": "auto",
+        "installedOnly": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex/skills/basic"
+        ],
+        "files": {
+          "$HOME/outside.md": "outside\n",
+          "$HOME/.codex/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        },
+        "symlinks": {
+          "$HOME/.codex/skills/basic/SKILL.md": "$HOME/outside.md"
+        }
+      },
+      "expected": {
+        "report": {
+          "installed": [],
+          "updated": [],
+          "skipped": [],
+          "conflicts": [
+            {
+              "hostIds": [
+                "codex",
+                "warp"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.codex/skills/basic",
+              "reason": "unmanaged"
+            }
+          ],
+          "errors": []
+        },
+        "filesAbsent": [
+          "$HOME/.codex/skills/basic/references/guide.md"
+        ]
+      }
+    },
+    {
+      "id": "workflow-installed-only-non-tty-default-scope",
+      "operation": "run-install-workflow",
+      "description": "Runs non-TTY installedOnly workflow with default scope and no selection errors.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "agents": "auto",
+        "installedOnly": true,
+        "yes": false,
+        "stdinTTY": false,
+        "promptScope": true,
+        "defaultScope": "user",
+        "scopeSet": false,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$HOME/.codex/skills/basic"
+        ],
+        "files": {
+          "$HOME/.codex/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$HOME/.codex/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        }
+      },
+      "expected": {
+        "exit": {
+          "ok": true,
+          "code": "ok",
+          "message": ""
+        },
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostIds": [
+                "codex",
+                "warp"
+              ],
+              "skillName": "basic",
+              "targetDir": "$HOME/.codex/skills/basic",
+              "reason": "content-changed"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$HOME/.codex/skills/basic/references/guide.md"
         ]
       }
     }

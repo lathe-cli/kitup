@@ -177,6 +177,7 @@ export async function resolveInstallTargetsForLifecycle(
   appId?: string,
   refreshRoots?: Map<string, string>,
   hosts?: Host[],
+  installedOnly = false,
 ): Promise<TargetResolution> {
   if (!isValidSkillName(options.skillName)) {
     return {
@@ -192,16 +193,41 @@ export async function resolveInstallTargetsForLifecycle(
   if (options.scope === "user" && !home)
     throw new Error("user scope requires an absolute home directory");
   const agents = options.agents ?? "auto";
+  const implicitScan = installedOnly && (agents === "auto" || agents === "*");
   const { hosts: selected, errors }: { hosts: Host[]; errors: TargetError[] } =
-    agents === "auto"
-      ? { hosts: await detectFromHosts(options, hosts), errors: [] }
-      : await resolveHosts({ agents, hosts });
+    implicitScan
+      ? { hosts, errors: [] }
+      : agents === "auto"
+        ? { hosts: await detectFromHosts(options, hosts), errors: [] }
+        : await resolveHosts({ agents, hosts });
   const byTarget = new Map<string, TargetGroup>();
 
   for (const host of selected) {
     const paths = scopePaths(host, options.scope).map((path) =>
       expandHostPath(path, home, cwd),
     );
+    if (implicitScan) {
+      if (paths.length === 0) continue;
+      const roots = await ownedScopePaths(
+        paths,
+        options.skillName,
+        options.scope === "user" ? home : cwd,
+        appId!,
+        refreshRoots,
+      );
+      if (roots.length === 0) continue;
+      for (const root of roots) {
+        const targetDir = join(root, options.skillName);
+        const group = byTarget.get(targetDir) ?? {
+          hostIds: [],
+          skillName: options.skillName,
+          targetDir,
+        };
+        if (!group.hostIds.includes(host.id)) group.hostIds.push(host.id);
+        byTarget.set(targetDir, group);
+      }
+      continue;
+    }
     const roots = await chooseScopePaths(
       paths,
       options.skillName,
@@ -251,6 +277,32 @@ function canonicalScopePath(
   return paths[0] ? expandHostPath(paths[0], home, cwd) : undefined;
 }
 
+async function ownedScopePaths(
+  paths: string[],
+  skillName: string,
+  base: string,
+  appId: string,
+  refreshRoots?: Map<string, string>,
+): Promise<string[]> {
+  const owned: string[] = [];
+  let managed = 0;
+  for (const root of paths) {
+    const { value } = await readMetadata(join(root, skillName));
+    if (value?.skillName === skillName) {
+      managed++;
+      if (value.appId === appId) owned.push(root);
+    }
+  }
+  if (refreshRoots) {
+    for (const root of owned) {
+      const dir = join(root, skillName);
+      if (managed > 1 || !(await exists(join(dir, "SKILL.md"))))
+        refreshRoots.set(dir, base);
+    }
+  }
+  return owned;
+}
+
 async function chooseScopePaths(
   paths: string[],
   skillName: string,
@@ -259,22 +311,13 @@ async function chooseScopePaths(
   refreshRoots?: Map<string, string>,
 ): Promise<string[]> {
   if (appId) {
-    const owned: string[] = [];
-    let managed = 0;
-    for (const root of paths) {
-      const { value } = await readMetadata(join(root, skillName));
-      if (value?.skillName === skillName) {
-        managed++;
-        if (value.appId === appId) owned.push(root);
-      }
-    }
-    if (refreshRoots) {
-      for (const root of owned) {
-        const dir = join(root, skillName);
-        if (managed > 1 || !(await exists(join(dir, "SKILL.md"))))
-          refreshRoots.set(dir, base);
-      }
-    }
+    const owned = await ownedScopePaths(
+      paths,
+      skillName,
+      base,
+      appId,
+      refreshRoots,
+    );
     if (owned.length) return owned;
   }
   const existing: string[] = [];
