@@ -90,7 +90,7 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 		return result, nil
 	case "parse-install-flags":
 		parsed := ParseInstallFlags(InstallFlagValues{
-			Scope: stringValue(opts["scope"]), ScopeSet: boolValue(opts["scopeSet"]) || opts["scope"] != nil,
+			Scope: stringValue(opts["scope"]), ScopeSet: scopeSetValue(opts),
 			Agents: stringSlice(opts["agents"]), Yes: boolValue(opts["yes"]), DryRun: boolValue(opts["dryRun"]), Force: install.Force,
 			InstalledOnly: install.InstalledOnly,
 		})
@@ -116,7 +116,7 @@ func dispatchGolden(request goldenRequest) (map[string]any, error) {
 		var out bytes.Buffer
 		report, err := RunBundledSkillInstall(InstallWorkflowOptions{
 			InstallOptions: install, Yes: boolValue(opts["yes"]), DryRun: boolValue(opts["dryRun"]), StdinTTY: boolValue(opts["stdinTTY"]),
-			DefaultScope: Scope(stringValue(opts["defaultScope"])), ScopeSet: boolValue(opts["scopeSet"]) || opts["scope"] != nil,
+			DefaultScope: Scope(stringValue(opts["defaultScope"])), ScopeSet: scopeSetValue(opts),
 			PromptScope: boolValue(opts["promptScope"]), In: strings.NewReader(stringValue(opts["input"])), Out: &out,
 		})
 		return map[string]any{"workflow": report, "report": report.Report, "exit": ClassifyInstallWorkflowExit(report), "output": out.String()}, err
@@ -182,6 +182,13 @@ func skillBundleFromOptions(opts map[string]any) SkillBundle {
 		})
 	}
 	return bundle
+}
+
+func scopeSetValue(opts map[string]any) bool {
+	if value, ok := opts["scopeSet"]; ok {
+		return boolValue(value)
+	}
+	return opts["scope"] != nil
 }
 
 func boolValue(value any) bool {

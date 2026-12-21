@@ -189,6 +189,7 @@ let report = kitup::install_bundled_skill(&kitup::InstallOptions {
     scope: kitup::Scope::User,
     agents: kitup::AgentSelector::Auto,
     force: false,
+    installed_only: false,
 })?;
 ```
 
@@ -207,6 +208,7 @@ let report = kitup::install_bundled_skill(&kitup::InstallOptions {
     scope: kitup::Scope::User,
     agents: kitup::AgentSelector::Auto,
     force: false,
+    installed_only: false,
 })?;
 ```
 
@@ -433,7 +435,7 @@ Standard install flags:
 - `--yes` / `-y`: skip prompts and accept policy-selected targets
 - `--force`: overwrite unmanaged or different-owner target directories
 
-Flag parsing returns a normalized scope, `scopeSet`, normalized agent selector, `yes`, `dryRun`, `force`, and structured flag errors. An empty agent list maps to `auto`; `*` maps to all hosts; explicit ids are deduplicated in input order.
+Flag parsing returns scope, `scopeSet`, agents, `yes`, `dryRun`, `force`, `installedOnly`, and errors. Empty agents map to `auto`; `*` maps to all hosts; explicit ids deduplicate in order.
 
 For CLI workflows, pass `promptScope: true`. If `scopeSet` is false, TTY mode prompts for scope before agent selection and planning. Enter uses `defaultScope` or `user`. Non-TTY without explicit scope and without `yes` returns `scope-selection-required`. `yes` with no explicit scope uses `defaultScope` or `user`.
 

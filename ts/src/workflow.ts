@@ -217,7 +217,9 @@ export async function runBundledSkillInstall(
       options.agents === "*");
   const { scope, selection: scopeError } = installedOnly
     ? {
-        scope: (options.scope ?? options.defaultScope ?? "user") as Scope,
+        scope: ((options.scopeSet ? options.scope : options.defaultScope) ??
+          options.scope ??
+          "user") as Scope,
         selection: undefined,
       }
     : await resolveWorkflowScope(reader, output, options, stdinTTY);

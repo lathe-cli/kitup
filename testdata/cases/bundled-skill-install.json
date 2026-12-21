@@ -5361,6 +5361,7 @@
       "operation": "parse-install-flags",
       "description": "Rejects combining --installed-only with --force.",
       "options": {
+        "scope": "global",
         "force": true,
         "installedOnly": true
       },
@@ -5371,7 +5372,7 @@
       "expected": {
         "parsed": {
           "scope": "user",
-          "scopeSet": false,
+          "scopeSet": true,
           "agentKind": "auto",
           "agentIds": [],
           "yes": false,
@@ -5379,6 +5380,11 @@
           "force": true,
           "installedOnly": true,
           "errors": [
+            {
+              "flag": "scope",
+              "reason": "invalid-scope",
+              "value": "global"
+            },
             {
               "flag": "installed-only",
               "reason": "installed-only-force"
@@ -6009,6 +6015,64 @@
         },
         "filesPresent": [
           "$HOME/.codex/skills/basic/references/guide.md"
+        ]
+      }
+    },
+    {
+      "id": "workflow-installed-only-honors-default-project-scope",
+      "operation": "run-install-workflow",
+      "description": "Honors defaultScope when installedOnly workflow runs with scopeSet false and a user default in options.scope.",
+      "options": {
+        "appId": "example-cli",
+        "skillBundleDir": "testdata/skills/basic",
+        "scope": "user",
+        "scopeSet": false,
+        "defaultScope": "project",
+        "agents": "auto",
+        "installedOnly": true,
+        "yes": false,
+        "stdinTTY": false,
+        "promptScope": true,
+        "home": "$HOME",
+        "cwd": "$WORKSPACE"
+      },
+      "given": {
+        "dirs": [
+          "$WORKSPACE/.codex/skills/basic"
+        ],
+        "files": {
+          "$WORKSPACE/.codex/skills/basic/SKILL.md": "---\nname: basic\ndescription: Old fixture.\n---\n\n# Old\n",
+          "$WORKSPACE/.codex/skills/basic/.kitup.json": {
+            "schemaVersion": 1,
+            "appId": "example-cli",
+            "skillName": "basic",
+            "source": "bundled",
+            "hash": "sha256:old"
+          }
+        }
+      },
+      "expected": {
+        "exit": {
+          "ok": true,
+          "code": "ok",
+          "message": ""
+        },
+        "report": {
+          "installed": [],
+          "updated": [
+            {
+              "hostId": "warp",
+              "skillName": "basic",
+              "targetDir": "$WORKSPACE/.codex/skills/basic",
+              "reason": "content-changed"
+            }
+          ],
+          "skipped": [],
+          "conflicts": [],
+          "errors": []
+        },
+        "filesPresent": [
+          "$WORKSPACE/.codex/skills/basic/references/guide.md"
         ]
       }
     }

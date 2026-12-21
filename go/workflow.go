@@ -178,9 +178,13 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 	var selection InstallSelection
 	var err error
 	if opts.InstalledOnly {
-		scope = opts.Scope
-		if scope == "" {
+		if opts.ScopeSet {
+			scope = opts.Scope
+		} else {
 			scope = opts.DefaultScope
+		}
+		if scope == "" {
+			scope = opts.Scope
 		}
 		if scope == "" {
 			scope = UserScope

@@ -274,6 +274,7 @@ function validateCases(cases, hosts) {
     "installed-only-empty-noop",
     "installed-only-symlink-entry-conflict",
     "workflow-installed-only-non-tty-default-scope",
+    "workflow-installed-only-honors-default-project-scope",
   ]) {
     assert(caseIds.has(id), `missing golden case: ${id}`);
   }

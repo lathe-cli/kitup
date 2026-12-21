@@ -180,6 +180,7 @@ let result = kitup::run_bundled_skill_install(&kitup::InstallWorkflowOptions {
         scope: kitup::Scope::User,
         agents: kitup::AgentSelector::Auto,
         force: false,
+        installed_only: false,
     },
     yes: false,
     dry_run: false,

@@ -60,14 +60,16 @@ def agent_selector_from_flags(
 def parse_install_flags(flags: dict[str, object]) -> ParsedInstallFlags:
     errors: list[dict[str, str]] = []
     agents = flags.get("agents")
+    scope = parse_scope_flag(_coerce_optional_text(flags.get("scope")), errors)
+    agent_selector = agent_selector_from_flags(_coerce_flag_values(agents), errors)
     force = bool(flags.get("force"))
     installed_only = bool(flags.get("installedOnly"))
     if installed_only and force:
         errors.append({"flag": "installed-only", "reason": "installed-only-force"})
     return ParsedInstallFlags(
-        scope=parse_scope_flag(_coerce_optional_text(flags.get("scope")), errors),
+        scope=scope,
         scope_set=bool(flags.get("scopeSet", "scope" in flags)),
-        agents=agent_selector_from_flags(_coerce_flag_values(agents), errors),
+        agents=agent_selector,
         yes=bool(flags.get("yes")),
         dry_run=bool(flags.get("dryRun")),
         force=force,
