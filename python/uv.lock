@@ -34,7 +34,7 @@ wheels = [
 
 [[package]]
 name = "kitup-sdk"
-version = "0.2.0b1"
+version = "0.2.0b2"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
