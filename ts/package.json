@@ -1,6 +1,6 @@
 {
   "name": "@kitup/sdk",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0",
   "description": "Shared installer SDK for bundled Agent Skills.",
   "type": "module",
   "license": "Apache-2.0",
