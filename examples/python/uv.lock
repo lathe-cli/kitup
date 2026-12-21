@@ -15,7 +15,7 @@ requires-dist = [{ name = "kitup-sdk", directory = "../../python" }]
 
 [[package]]
 name = "kitup-sdk"
-version = "0.2.0b2"
+version = "0.2.0rc1"
 source = { directory = "../../python" }
 dependencies = [
     { name = "pyyaml" },

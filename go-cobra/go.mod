@@ -3,7 +3,7 @@ module github.com/lathe-cli/kitup/go-cobra
 go 1.23
 
 require (
-	github.com/lathe-cli/kitup/go v0.2.0-beta.2
+	github.com/lathe-cli/kitup/go v0.2.0-rc.1
 	github.com/spf13/cobra v1.9.1
 	golang.org/x/sys v0.29.0
 )
