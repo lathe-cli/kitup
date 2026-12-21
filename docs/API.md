@@ -189,6 +189,7 @@ let report = kitup::install_bundled_skill(&kitup::InstallOptions {
     scope: kitup::Scope::User,
     agents: kitup::AgentSelector::Auto,
     force: false,
+    installed_only: false,
 })?;
 ```
 
@@ -207,6 +208,7 @@ let report = kitup::install_bundled_skill(&kitup::InstallOptions {
     scope: kitup::Scope::User,
     agents: kitup::AgentSelector::Auto,
     force: false,
+    installed_only: false,
 })?;
 ```
 
@@ -379,7 +381,7 @@ Install options use the same concepts across languages:
 
 User scope requires an absolute home directory. If `home` is empty or absent, kitup reads `HOME` on Unix or `USERPROFILE` on Windows. If that path is empty, absent, or relative, user target resolution fails. Project scope remains available. Host detection skips home paths when the home directory is invalid.
 
-See [bundle validation and install errors](install-errors.md).
+See [install errors](install-errors.md) and [installed-only](installed-only.md).
 
 The SDKs sort relative paths by UTF-8 byte order before hashing. An existing TypeScript installation may update once if its previous path order differed. As with any update, this replaces the installed files.
 
@@ -433,7 +435,7 @@ Standard install flags:
 - `--yes` / `-y`: skip prompts and accept policy-selected targets
 - `--force`: overwrite unmanaged or different-owner target directories
 
-Flag parsing returns a normalized scope, `scopeSet`, normalized agent selector, `yes`, `dryRun`, `force`, and structured flag errors. An empty agent list maps to `auto`; `*` maps to all hosts; explicit ids are deduplicated in input order.
+Flag parsing returns scope, `scopeSet`, agents, `yes`, `dryRun`, `force`, `installedOnly`, and errors. Empty agents map to `auto`; `*` maps to all hosts; explicit ids deduplicate in order.
 
 For CLI workflows, pass `promptScope: true`. If `scopeSet` is false, TTY mode prompts for scope before agent selection and planning. Enter uses `defaultScope` or `user`. Non-TTY without explicit scope and without `yes` returns `scope-selection-required`. `yes` with no explicit scope uses `defaultScope` or `user`.
 
@@ -502,6 +504,6 @@ Uninstall reports include:
 
 TypeScript returns typed report objects. Go exposes `InstallReport`, `UninstallReport`, `TargetResult`, `TargetStatus`, and `ReportError`. Rust exposes `InstallReport`, `UninstallReport`, `TargetResult`, `TargetStatus`, and `ReportError`.
 
-The serialized JSON report shape is the same across TypeScript, Go, Rust, and Python. `installed`, `updated`, and `removed` contain target results. `skipped` and `conflicts` contain target results plus `reason`.
+The serialized JSON report shape is the same across TypeScript, Go, Rust, and Python. `installed` and `removed` contain target results. `updated`, `skipped`, and `conflicts` contain target results plus `reason`.
 
 Conflict is the safe default. A target directory without matching `.kitup.json` ownership metadata is reported as a conflict, not overwritten unless `force` / `--force` is explicit.

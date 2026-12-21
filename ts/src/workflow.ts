@@ -32,6 +32,7 @@ export const installUxText = {
   dryRunFlag: "Show install plan without writing",
   yesFlag: "Skip prompts and accept policy-selected targets",
   forceFlag: "Overwrite unsafe target conflicts",
+  installedOnlyFlag: "Update only existing kitup-owned installs",
   selectScope: "Select install scope:",
   scopePrompt: "Scope (user/project)",
   invalidScopeSelection: "Invalid scope selection.",
@@ -54,13 +55,19 @@ export function parseInstallFlags(
   const errors: InstallFlagError[] = [];
   const scope = parseScopeFlag(flags.scope, errors);
   const agents = agentSelectorFromFlags(flags.agents ?? [], errors);
+  const force = Boolean(flags.force);
+  const installedOnly = Boolean(flags.installedOnly);
+  if (installedOnly && force) {
+    errors.push({ flag: "installed-only", reason: "installed-only-force" });
+  }
   return {
     scope,
     scopeSet: flags.scopeSet ?? flags.scope !== undefined,
     agents,
     yes: Boolean(flags.yes),
     dryRun: Boolean(flags.dryRun),
-    force: Boolean(flags.force),
+    force,
+    installedOnly,
     errors,
   };
 }
@@ -202,24 +209,34 @@ export async function runBundledSkillInstall(
   const stdinTTY = options.stdinTTY ?? Boolean(process.stdin.isTTY);
   const output = options.output ?? process.stdout;
   const reader = readLines(options.input ?? process.stdin);
-  const { scope, selection: scopeError } = await resolveWorkflowScope(
-    reader,
-    output,
-    options,
-    stdinTTY,
-  );
+  const installedOnly = Boolean(options.installedOnly);
+  const implicitInstalledOnly =
+    installedOnly &&
+    (options.agents === undefined ||
+      options.agents === "auto" ||
+      options.agents === "*");
+  const { scope, selection: scopeError } = installedOnly
+    ? {
+        scope: ((options.scopeSet ? options.scope : options.defaultScope) ??
+          options.scope ??
+          "user") as Scope,
+        selection: undefined,
+      }
+    : await resolveWorkflowScope(reader, output, options, stdinTTY);
   const hosts = scopeError ? [] : (await loadHostSpec(options.hostsFile)).hosts;
   const workflow: InstallWorkflowReport = {
     selection:
       scopeError ??
-      (await selectHosts(
-        {
-          ...options,
-          scope: scope as Scope,
-          stdinTTY,
-        },
-        hosts,
-      )),
+      (implicitInstalledOnly
+        ? installSelection([], [], !options.yes && stdinTTY)
+        : await selectHosts(
+            {
+              ...options,
+              scope: scope as Scope,
+              stdinTTY,
+            },
+            hosts,
+          )),
     scope,
     plan: emptyInstallReport(),
     report: emptyInstallReport(),
@@ -250,9 +267,16 @@ export async function runBundledSkillInstall(
   const installOptions: InstallOptions = {
     ...options,
     scope: scope as Scope,
-    agents: workflow.selection.selectedHostIds,
+    agents: implicitInstalledOnly
+      ? (options.agents ?? "auto")
+      : workflow.selection.selectedHostIds,
   };
   const prepared = await prepareInstall(installOptions, hosts);
+  if (implicitInstalledOnly && !("installed" in prepared)) {
+    workflow.selection.selectedHostIds = [
+      ...new Set(prepared.targets.flatMap((target) => target.hostIds)),
+    ];
+  }
   const plan = await runInstall(prepared, false);
   workflow.plan = workflow.report = plan;
   if (

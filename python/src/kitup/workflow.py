@@ -60,13 +60,20 @@ def agent_selector_from_flags(
 def parse_install_flags(flags: dict[str, object]) -> ParsedInstallFlags:
     errors: list[dict[str, str]] = []
     agents = flags.get("agents")
+    scope = parse_scope_flag(_coerce_optional_text(flags.get("scope")), errors)
+    agent_selector = agent_selector_from_flags(_coerce_flag_values(agents), errors)
+    force = bool(flags.get("force"))
+    installed_only = bool(flags.get("installedOnly"))
+    if installed_only and force:
+        errors.append({"flag": "installed-only", "reason": "installed-only-force"})
     return ParsedInstallFlags(
-        scope=parse_scope_flag(_coerce_optional_text(flags.get("scope")), errors),
+        scope=scope,
         scope_set=bool(flags.get("scopeSet", "scope" in flags)),
-        agents=agent_selector_from_flags(_coerce_flag_values(agents), errors),
+        agents=agent_selector,
         yes=bool(flags.get("yes")),
         dry_run=bool(flags.get("dryRun")),
-        force=bool(flags.get("force")),
+        force=force,
+        installed_only=installed_only,
         errors=errors,
     )
 
@@ -176,20 +183,39 @@ def run_bundled_skill_install_with_io(
 ) -> InstallWorkflowReport:
     reader = _LineReader(input)
     writer = _OutputWriter(output)
-    scope, selection = _resolve_workflow_scope(reader, writer, options)
+    installed_only = options.install.installed_only
+    implicit_installed_only = installed_only and options.install.agents in (
+        None,
+        "auto",
+        "*",
+    )
+    if installed_only:
+        scope = (
+            options.install.scope
+            if options.scope_set
+            else (options.default_scope or options.install.scope or "user")
+        )
+        selection = None
+    else:
+        scope, selection = _resolve_workflow_scope(reader, writer, options)
     if selection is None:
         hosts = load_host_spec(options.install.base.hosts_file).hosts
-        selection = _select_hosts(
-            InstallSelectionOptions(
-                base=options.install.base,
-                scope=scope,
-                agents=options.install.agents,
-                yes=options.yes,
-                stdin_tty=options.stdin_tty,
-                current_agent=options.current_agent,
-            ),
-            hosts,
-        )
+        if implicit_installed_only:
+            selection = _install_selection(
+                [], [], bool(options.stdin_tty) and not options.yes
+            )
+        else:
+            selection = _select_hosts(
+                InstallSelectionOptions(
+                    base=options.install.base,
+                    scope=scope,
+                    agents=options.install.agents,
+                    yes=options.yes,
+                    stdin_tty=options.stdin_tty,
+                    current_agent=options.current_agent,
+                ),
+                hosts,
+            )
     result = InstallWorkflowReport(
         selection=selection,
         scope=scope,
@@ -211,10 +237,18 @@ def run_bundled_skill_install_with_io(
             result.canceled = True
             return result
 
-    install_options = replace(
-        options.install, scope=scope, agents=selection.selected_host_ids
+    install_options = (
+        replace(options.install, scope=scope)
+        if implicit_installed_only
+        else replace(options.install, scope=scope, agents=selection.selected_host_ids)
     )
     prepared = _prepare_install(install_options, hosts)
+    if implicit_installed_only and isinstance(prepared, _PreparedInstall):
+        result.selection.selected_host_ids = list(
+            dict.fromkeys(
+                host_id for target in prepared.targets for host_id in target.host_ids
+            )
+        )
     plan = _run_install(prepared, write=False)
     result.plan = result.report = plan
     if not (plan.installed or plan.updated or plan.conflicts or plan.errors):

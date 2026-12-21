@@ -60,6 +60,7 @@ export interface InstallOptions extends BaseOptions {
   scope: Scope;
   agents?: AgentSelector;
   force?: boolean;
+  installedOnly?: boolean;
 }
 
 export interface UninstallOptions extends BaseOptions {
@@ -96,6 +97,7 @@ export interface InstallFlagValues {
   yes?: boolean;
   dryRun?: boolean;
   force?: boolean;
+  installedOnly?: boolean;
 }
 
 export interface InstallFlagError {
@@ -111,6 +113,7 @@ export interface ParsedInstallFlags {
   yes: boolean;
   dryRun: boolean;
   force: boolean;
+  installedOnly: boolean;
   errors: InstallFlagError[];
 }
 
@@ -132,9 +135,13 @@ export type TargetResult =
       targetDir: string;
     };
 
+export type UpdateReason = "content-changed" | "repair" | "metadata-changed";
+
 export type SkipReason = "unchanged" | "missing";
 
 export type ConflictReason = "unmanaged" | "owner-mismatch";
+
+export type TargetUpdate = TargetResult & { reason: UpdateReason };
 
 export type TargetConflict = TargetResult & { reason: ConflictReason };
 
@@ -162,6 +169,8 @@ export type InvalidSkillNameError = {
 
 export type InvalidAppIdError = { reason: "invalid-app-id" };
 
+export type InstalledOnlyForceError = { reason: "installed-only-force" };
+
 export interface InstallWriteError extends Error {
   report: InstallReport;
   workflow?: InstallWorkflowReport;
@@ -179,11 +188,12 @@ export type TargetError =
   | SkillError
   | BundleError
   | InvalidSkillNameError
-  | InvalidAppIdError;
+  | InvalidAppIdError
+  | InstalledOnlyForceError;
 
 export interface InstallReport {
   installed: TargetResult[];
-  updated: TargetResult[];
+  updated: TargetUpdate[];
   skipped: TargetSkip[];
   conflicts: TargetConflict[];
   errors: TargetError[];

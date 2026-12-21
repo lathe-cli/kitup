@@ -260,6 +260,21 @@ function validateCases(cases, hosts) {
     "status-missing-skill",
     "status-malformed-metadata",
     "status-owner-mismatch",
+    "parse-install-flags-installed-only",
+    "parse-install-flags-installed-only-force-error",
+    "installed-only-unchanged-noop",
+    "installed-only-plan-content-changed",
+    "installed-only-install-content-changed",
+    "installed-only-metadata-changed",
+    "installed-only-repair-missing-entry",
+    "installed-only-auto-scans-undetectable-host-and-ignores-unowned",
+    "installed-only-explicit-unsupported-scope-error",
+    "installed-only-explicit-missing-skips",
+    "installed-only-force-rejected",
+    "installed-only-empty-noop",
+    "installed-only-symlink-entry-conflict",
+    "workflow-installed-only-non-tty-default-scope",
+    "workflow-installed-only-honors-default-project-scope",
   ]) {
     assert(caseIds.has(id), `missing golden case: ${id}`);
   }

@@ -185,10 +185,10 @@ func selectHosts(opts InstallSelectionOptions, hosts []Host) InstallSelection {
 }
 
 func ResolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName string) ([]TargetGroup, []map[string]any, []string, error) {
-	return resolveInstallTargets(opts, agents, scope, skillName, "", nil, nil)
+	return resolveInstallTargets(opts, agents, scope, skillName, "", nil, nil, false)
 }
 
-func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, appID string, refreshRoots map[string]string, hosts []Host) ([]TargetGroup, []map[string]any, []string, error) {
+func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, skillName, appID string, refreshRoots map[string]string, hosts []Host, installedOnly bool) ([]TargetGroup, []map[string]any, []string, error) {
 	if !isValidSkillName(skillName) {
 		return nil, []map[string]any{{
 			"skillName": skillName,
@@ -206,14 +206,43 @@ func resolveInstallTargets(opts BaseOptions, agents AgentSelector, scope Scope, 
 	if scope == UserScope && !filepath.IsAbs(home) {
 		return nil, nil, nil, fmt.Errorf("user scope requires an absolute home directory")
 	}
-	selected, errs := ResolveHosts(agents, hosts)
-	if agents.Kind == "" || agents.Kind == "auto" {
-		selected = detectHosts(hosts, scope, home, cwd)
+	implicitScan := installedOnly && (agents.Kind == "" || agents.Kind == "auto" || agents.Kind == "*")
+	var selected []Host
+	var errs []map[string]any
+	if implicitScan {
+		selected = hosts
+		errs = []map[string]any{}
+	} else {
+		selected, errs = ResolveHosts(agents, hosts)
+		if agents.Kind == "" || agents.Kind == "auto" {
+			selected = detectHosts(hosts, scope, home, cwd)
+		}
 	}
 	byTarget := map[string]*TargetGroup{}
 	for _, host := range selected {
 		roots := []string{}
-		if appID != "" {
+		if implicitScan {
+			if len(scopePaths(host, scope)) == 0 {
+				continue
+			}
+			var managed int
+			roots, managed = ownedScopePaths(host, scope, home, cwd, skillName, appID)
+			if len(roots) == 0 {
+				continue
+			}
+			if managed > 0 && refreshRoots != nil {
+				base := cwd
+				if scope == UserScope {
+					base = home
+				}
+				for _, root := range roots {
+					dir := filepath.Join(root, skillName)
+					if managed > 1 || !exists(filepath.Join(dir, "SKILL.md")) {
+						refreshRoots[dir] = filepath.Clean(base)
+					}
+				}
+			}
+		} else if appID != "" {
 			var managed int
 			roots, managed = lifecycleScopePaths(host, scope, home, cwd, skillName, appID)
 			if managed > 0 && refreshRoots != nil {
@@ -355,7 +384,7 @@ func chooseScopePath(host Host, scope Scope, home, cwd, skillName string) string
 	return canonicalScopePath(host, scope, home, cwd)
 }
 
-func lifecycleScopePaths(host Host, scope Scope, home, cwd, skillName, appID string) ([]string, int) {
+func ownedScopePaths(host Host, scope Scope, home, cwd, skillName, appID string) ([]string, int) {
 	owned := []string{}
 	managed := 0
 	for _, path := range scopePaths(host, scope) {
@@ -368,6 +397,11 @@ func lifecycleScopePaths(host Host, scope Scope, home, cwd, skillName, appID str
 			owned = append(owned, root)
 		}
 	}
+	return owned, managed
+}
+
+func lifecycleScopePaths(host Host, scope Scope, home, cwd, skillName, appID string) ([]string, int) {
+	owned, managed := ownedScopePaths(host, scope, home, cwd, skillName, appID)
 	if len(owned) > 0 {
 		return owned, managed
 	}

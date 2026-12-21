@@ -24,6 +24,7 @@ pub struct InstallFlagValues {
     pub yes: bool,
     pub dry_run: bool,
     pub force: bool,
+    pub installed_only: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +35,7 @@ pub struct ParsedInstallFlags {
     pub yes: bool,
     pub dry_run: bool,
     pub force: bool,
+    pub installed_only: bool,
     pub errors: Vec<Value>,
 }
 
@@ -52,6 +54,7 @@ pub struct InstallOptions {
     pub scope: Scope,
     pub agents: AgentSelector,
     pub force: bool,
+    pub installed_only: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -196,7 +199,7 @@ pub struct ReportError {
 #[serde(rename_all = "camelCase")]
 pub struct InstallReport {
     pub installed: Vec<TargetResult>,
-    pub updated: Vec<TargetResult>,
+    pub updated: Vec<TargetStatus>,
     pub skipped: Vec<TargetStatus>,
     pub conflicts: Vec<TargetStatus>,
     pub errors: Vec<ReportError>,

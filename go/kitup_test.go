@@ -52,3 +52,49 @@ func TestFSBundleTreatsEmbedReadOnlyModesAsDefaults(t *testing.T) {
 		t.Fatalf("helper.sh mode: got %o want %o", got, want)
 	}
 }
+
+func TestInstalledOnlyEnforcesWriteTimeTOCTOU(t *testing.T) {
+	home := t.TempDir()
+	oldBundle := FilesBundle([]SkillFile{{
+		Path:     "SKILL.md",
+		Contents: []byte("---\nname: basic\ndescription: Old.\n---\n"),
+	}})
+	newBundle := FilesBundle([]SkillFile{{
+		Path:     "SKILL.md",
+		Contents: []byte("---\nname: basic\ndescription: New.\n---\n"),
+	}})
+	if _, err := InstallBundledSkill(InstallOptions{
+		BaseOptions: BaseOptions{Home: home},
+		AppID:       "example-cli",
+		SkillBundle: oldBundle,
+		Scope:       UserScope,
+		Agents:      ExplicitAgents("codex"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := prepareInstall(InstallOptions{
+		BaseOptions:   BaseOptions{Home: home},
+		AppID:         "example-cli",
+		SkillBundle:   newBundle,
+		Scope:         UserScope,
+		Agents:        AutoAgents(),
+		InstalledOnly: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetDir := filepath.Join(home, ".agents", "skills", "basic")
+	if err := os.RemoveAll(targetDir); err != nil {
+		t.Fatal(err)
+	}
+	report, err := prepared.run(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Installed) != 0 || len(report.Updated) != 0 || len(report.Skipped) != 1 || report.Skipped[0].Reason != "missing" {
+		t.Fatalf("expected skipped missing after deletion, got %+v", report)
+	}
+	if _, err := os.Stat(targetDir); !os.IsNotExist(err) {
+		t.Fatalf("installedOnly recreated deleted target: %v", err)
+	}
+}

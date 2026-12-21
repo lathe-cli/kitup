@@ -100,6 +100,7 @@ class InstallOptions:
     scope: Scope
     agents: str | list[str] = "auto"
     force: bool = False
+    installed_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -146,7 +147,7 @@ class TargetError:
 @dataclass(frozen=True)
 class InstallReport:
     installed: list[TargetResult] = field(default_factory=list)
-    updated: list[TargetResult] = field(default_factory=list)
+    updated: list[TargetStatus] = field(default_factory=list)
     skipped: list[TargetStatus] = field(default_factory=list)
     conflicts: list[TargetStatus] = field(default_factory=list)
     errors: list[TargetError] = field(default_factory=list)
@@ -250,6 +251,7 @@ class ParsedInstallFlags:
     yes: bool
     dry_run: bool
     force: bool
+    installed_only: bool
     errors: list[dict[str, str]]
 
 

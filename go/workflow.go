@@ -21,6 +21,7 @@ type InstallUXText struct {
 	DryRunFlag            string
 	YesFlag               string
 	ForceFlag             string
+	InstalledOnlyFlag     string
 	SelectScope           string
 	ScopePrompt           string
 	InvalidScopeSelection string
@@ -47,6 +48,7 @@ var InstallUX = InstallUXText{
 	DryRunFlag:            "Show install plan without writing",
 	YesFlag:               "Skip prompts and accept policy-selected targets",
 	ForceFlag:             "Overwrite unsafe target conflicts",
+	InstalledOnlyFlag:     "Update only existing kitup-owned installs",
 	SelectScope:           "Select install scope:",
 	ScopePrompt:           "Scope (user/project)",
 	InvalidScopeSelection: "Invalid scope selection.",
@@ -77,7 +79,10 @@ func ParseInstallFlags(flags InstallFlagValues) ParsedInstallFlags {
 	errs = append(errs, scopeErrs...)
 	agents, agentErrs := AgentSelectorFromFlags(flags.Agents)
 	errs = append(errs, agentErrs...)
-	return ParsedInstallFlags{Scope: scope, ScopeSet: flags.ScopeSet || flags.Scope != "", Agents: agents, Yes: flags.Yes, DryRun: flags.DryRun, Force: flags.Force, Errors: errs}
+	if flags.InstalledOnly && flags.Force {
+		errs = append(errs, map[string]any{"flag": "installed-only", "reason": "installed-only-force"})
+	}
+	return ParsedInstallFlags{Scope: scope, ScopeSet: flags.ScopeSet || flags.Scope != "", Agents: agents, Yes: flags.Yes, DryRun: flags.DryRun, Force: flags.Force, InstalledOnly: flags.InstalledOnly, Errors: errs}
 }
 
 func AgentSelectorFromFlags(values []string) (AgentSelector, []map[string]any) {
@@ -169,20 +174,42 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		}
 	}
 	reader := bufio.NewReader(in)
-	scope, selection, err := resolveWorkflowScope(reader, out, opts.Scope, opts.ScopeSet, opts.PromptScope, opts.DefaultScope, opts.Yes, opts.StdinTTY)
-	if err != nil {
-		return InstallWorkflowReport{}, err
+	var scope Scope
+	var selection InstallSelection
+	var err error
+	if opts.InstalledOnly {
+		if opts.ScopeSet {
+			scope = opts.Scope
+		} else {
+			scope = opts.DefaultScope
+		}
+		if scope == "" {
+			scope = opts.Scope
+		}
+		if scope == "" {
+			scope = UserScope
+		}
+	} else {
+		scope, selection, err = resolveWorkflowScope(reader, out, opts.Scope, opts.ScopeSet, opts.PromptScope, opts.DefaultScope, opts.Yes, opts.StdinTTY)
+		if err != nil {
+			return InstallWorkflowReport{}, err
+		}
 	}
 	var hosts []Host
+	implicitInstalledOnly := opts.InstalledOnly && (opts.Agents.Kind == "" || opts.Agents.Kind == "auto" || opts.Agents.Kind == "*")
 	if len(selection.Errors) == 0 {
 		hosts, err = LoadHostSpec(opts.HostsFile)
 		if err != nil {
 			return InstallWorkflowReport{}, err
 		}
-		selection = selectHosts(InstallSelectionOptions{
-			BaseOptions: opts.BaseOptions, Scope: scope, Agents: opts.Agents,
-			Yes: opts.Yes, StdinTTY: opts.StdinTTY, CurrentAgent: opts.CurrentAgent,
-		}, hosts)
+		if implicitInstalledOnly {
+			selection = installSelection(nil, nil, !opts.Yes && opts.StdinTTY, nil)
+		} else {
+			selection = selectHosts(InstallSelectionOptions{
+				BaseOptions: opts.BaseOptions, Scope: scope, Agents: opts.Agents,
+				Yes: opts.Yes, StdinTTY: opts.StdinTTY, CurrentAgent: opts.CurrentAgent,
+			}, hosts)
+		}
 	}
 	result := InstallWorkflowReport{Selection: selection, Scope: scope, Plan: emptyInstallReport(nil), Report: emptyInstallReport(nil), DryRun: opts.DryRun}
 	if selection.Action == "error" {
@@ -201,11 +228,26 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		}
 	}
 	installOpts := opts.InstallOptions
-	installOpts.Agents = ExplicitAgents(result.Selection.SelectedHostIDs...)
+	if !implicitInstalledOnly {
+		installOpts.Agents = ExplicitAgents(result.Selection.SelectedHostIDs...)
+	}
 	installOpts.Scope = scope
 	prepared, err := prepareInstall(installOpts, hosts)
 	if err != nil {
 		return InstallWorkflowReport{}, err
+	}
+	if implicitInstalledOnly {
+		seen := map[string]bool{}
+		selectedIDs := []string{}
+		for _, target := range prepared.targets {
+			for _, id := range target.HostIDs {
+				if !seen[id] {
+					seen[id] = true
+					selectedIDs = append(selectedIDs, id)
+				}
+			}
+		}
+		result.Selection.SelectedHostIDs = selectedIDs
 	}
 	plan, err := prepared.run(false)
 	if err != nil {
@@ -220,7 +262,7 @@ func RunBundledSkillInstall(opts InstallWorkflowOptions) (InstallWorkflowReport,
 		return result, nil
 	}
 	if len(plan.Conflicts)+len(plan.Errors) > 0 {
-		result.Report.Installed, result.Report.Updated = []TargetResult{}, []TargetResult{}
+		result.Report.Installed, result.Report.Updated = []TargetResult{}, []TargetStatus{}
 		return result, nil
 	}
 	renderInstallSummary(out, plan, prepared)
@@ -375,8 +417,13 @@ func renderInstallSummary(out io.Writer, report InstallReport, prepared prepared
 	if version != "" {
 		fmt.Fprintln(out, "CLI:", summaryText(version))
 	}
-	for _, item := range append(append([]TargetResult{}, report.Installed...), report.Updated...) {
+	for _, item := range report.Installed {
 		for _, host := range summaryHosts(item) {
+			fmt.Fprintf(out, "  - %s -> %s (%s)\n", item.SkillName, item.TargetDir, host)
+		}
+	}
+	for _, item := range report.Updated {
+		for _, host := range summaryHosts(item.TargetResult) {
 			fmt.Fprintf(out, "  - %s -> %s (%s)\n", item.SkillName, item.TargetDir, host)
 		}
 	}

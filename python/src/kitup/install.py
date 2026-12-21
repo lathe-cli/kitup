@@ -118,6 +118,7 @@ class _PreparedInstall:
     errors: list[TargetError]
     explicit: bool
     force: bool
+    installed_only: bool
     github_source: str | None
 
 
@@ -126,6 +127,8 @@ def _prepare_install(
 ) -> _PreparedInstall | InstallReport:
     if not options.app_id:
         return InstallReport(errors=[TargetError(reason="invalid-app-id")])
+    if options.installed_only and options.force:
+        return InstallReport(errors=[TargetError(reason="installed-only-force")])
     try:
         normalized, bundle_metadata = _resolve_bundle_and_metadata(
             options.skill_bundle, cwd=options.base.cwd
@@ -158,6 +161,7 @@ def _prepare_install(
         hosts=hosts,
         refresh_roots=refresh_roots,
         app_id=options.app_id,
+        installed_only=options.installed_only,
     )
     return _PreparedInstall(
         normalized.files,
@@ -167,6 +171,7 @@ def _prepare_install(
         errors,
         bool(bundle_metadata.get("explicit")),
         options.force,
+        options.installed_only,
         _metadata_text(bundle_metadata, "github_source"),
     )
 
@@ -234,10 +239,17 @@ def _run_install(
         ):
             report.conflicts.append(target_status(target, "unmanaged"))
             continue
+        if prepared.installed_only and not exists:
+            report.skipped.append(target_status(target, "missing"))
+            continue
         conflict = ownership_conflict(
             metadata, str(desired["appId"]), target.skill_name
         )
-        if exists and conflict and (base is not None or not prepared.force):
+        if (
+            exists
+            and conflict
+            and (prepared.installed_only or base is not None or not prepared.force)
+        ):
             report.conflicts.append(target_status(target, conflict))
             continue
         if exists and not conflict:
@@ -245,6 +257,7 @@ def _run_install(
             if entry == "unmanaged" or (entry == "missing" and base is None):
                 report.conflicts.append(target_status(target, "unmanaged"))
                 continue
+        update_reason = "content-changed"
         try:
             if exists and not conflict and same_hash:
                 repaired = _repair_bundle(
@@ -257,6 +270,7 @@ def _run_install(
                 if not repaired and not metadata_changed:
                     report.skipped.append(target_status(target, "unchanged"))
                     continue
+                update_reason = "repair" if repaired else "metadata-changed"
                 if write:
                     write_install_metadata(target_dir, desired)
             elif write:
@@ -276,7 +290,10 @@ def _run_install(
             )
             error.report = report
             raise
-        (report.updated if exists else report.installed).append(target_result(target))
+        if exists:
+            report.updated.append(target_status(target, update_reason))
+        else:
+            report.installed.append(target_result(target))
     return report
 
 

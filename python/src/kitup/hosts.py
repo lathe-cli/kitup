@@ -192,7 +192,7 @@ def choose_scope_path(
     return _expand_host_path(paths[0], home=home, cwd=cwd)
 
 
-def _lifecycle_scope_paths(
+def _owned_scope_paths(
     host: Host,
     *,
     scope: Scope,
@@ -212,12 +212,34 @@ def _lifecycle_scope_paths(
             managed += 1
             if metadata.get("appId") == app_id:
                 owned.append(root)
+    if owned and refresh_roots is not None:
+        for root in owned:
+            directory = root / skill_name
+            if managed > 1 or not (directory / "SKILL.md").exists():
+                refresh_roots[directory] = home if scope == "user" else cwd
+    return owned
+
+
+def _lifecycle_scope_paths(
+    host: Host,
+    *,
+    scope: Scope,
+    home: Path,
+    cwd: Path,
+    skill_name: str,
+    app_id: str,
+    refresh_roots: dict[Path, Path] | None,
+) -> list[Path]:
+    owned = _owned_scope_paths(
+        host,
+        scope=scope,
+        home=home,
+        cwd=cwd,
+        skill_name=skill_name,
+        app_id=app_id,
+        refresh_roots=refresh_roots,
+    )
     if owned:
-        if refresh_roots is not None:
-            for root in owned:
-                directory = root / skill_name
-                if managed > 1 or not (directory / "SKILL.md").exists():
-                    refresh_roots[directory] = home if scope == "user" else cwd
         return owned
     fallback = choose_scope_path(
         host,
@@ -250,6 +272,7 @@ def _resolve_install_targets_with_errors(
     hosts: list[Host] | None = None,
     app_id: str | None = None,
     refresh_roots: dict[Path, Path] | None = None,
+    installed_only: bool = False,
 ) -> tuple[list[TargetGroup], list[TargetError]]:
     if not is_valid_skill_name(skill_name):
         return [], [TargetError(reason="invalid-skill-name", skill_name=skill_name)]
@@ -260,9 +283,13 @@ def _resolve_install_targets_with_errors(
     cwd = Path(options.cwd) if options.cwd else Path.cwd()
     if scope == "user" and not home.is_absolute():
         raise KitupError("user scope requires an absolute home directory")
-    if agents in (None, "auto"):
-        selected = _detect_hosts(options, scope, hosts)
+    implicit_scan = installed_only and agents in (None, "auto", "*")
+    if implicit_scan:
+        selected = hosts
         errors: list[TargetError] = []
+    elif agents in (None, "auto"):
+        selected = _detect_hosts(options, scope, hosts)
+        errors = []
     else:
         selected, resolution_errors = resolve_hosts(agents, hosts)
         errors = [
@@ -272,6 +299,32 @@ def _resolve_install_targets_with_errors(
 
     by_target: dict[str, TargetGroup] = {}
     for host in selected:
+        if implicit_scan:
+            paths = (
+                host.user_skills_dirs if scope == "user" else host.project_skills_dirs
+            )
+            if not paths:
+                continue
+            roots = _owned_scope_paths(
+                host,
+                scope=scope,
+                home=home,
+                cwd=cwd,
+                skill_name=skill_name,
+                app_id=app_id or "",
+                refresh_roots=refresh_roots,
+            )
+            if not roots:
+                continue
+            for root in roots:
+                target_dir = str(root / skill_name)
+                group = by_target.get(target_dir)
+                if group is None:
+                    group = TargetGroup(skill_name=skill_name, target_dir=target_dir)
+                    by_target[target_dir] = group
+                if host.id not in group.host_ids:
+                    group.host_ids.append(host.id)
+            continue
         if app_id is not None:
             roots = _lifecycle_scope_paths(
                 host,

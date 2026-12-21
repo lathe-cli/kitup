@@ -25,7 +25,7 @@ func lifecycleTargets(opts StatusOptions) (iter.Seq2[InstalledTarget, string], [
 		errs = []map[string]any{{"reason": "invalid-app-id"}}
 	} else {
 		var err error
-		targets, errs, _, err = resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil, nil)
+		targets, errs, _, err = resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, opts.SkillName, opts.AppID, nil, nil, false)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -98,18 +98,21 @@ func installOrPlan(opts InstallOptions, write bool) (InstallReport, error) {
 }
 
 type preparedInstall struct {
-	githubSource    string
-	bundle          normalizedSkillBundle
-	metadata        InstalledMetadata
-	targets         []TargetGroup
-	refreshRoots    map[string]string
-	errors          []map[string]any
-	explicit, force bool
+	githubSource                   string
+	bundle                         normalizedSkillBundle
+	metadata                       InstalledMetadata
+	targets                        []TargetGroup
+	refreshRoots                   map[string]string
+	errors                         []map[string]any
+	explicit, force, installedOnly bool
 }
 
 func prepareInstall(opts InstallOptions, hosts []Host) (preparedInstall, error) {
 	if opts.AppID == "" {
 		return preparedInstall{errors: []map[string]any{{"reason": "invalid-app-id"}}}, nil
+	}
+	if opts.InstalledOnly && opts.Force {
+		return preparedInstall{errors: []map[string]any{{"reason": "installed-only-force"}}}, nil
 	}
 	bundle, bundleMeta, err := resolveSkillBundle(opts.SkillBundle)
 	if err != nil {
@@ -125,14 +128,14 @@ func prepareInstall(opts InstallOptions, hosts []Host) (preparedInstall, error) 
 	}
 	hash := contentHash(bundle)
 	refreshRoots := map[string]string{}
-	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName, opts.AppID, refreshRoots, hosts)
+	targets, errs, _, err := resolveInstallTargets(opts.BaseOptions, opts.Agents, opts.Scope, skill.SkillName, opts.AppID, refreshRoots, hosts, opts.InstalledOnly)
 	if err != nil {
 		return preparedInstall{}, err
 	}
 	return preparedInstall{
 		githubSource: bundleMeta.GitHubSource,
 		bundle:       bundle, metadata: newInstalledMetadata(opts.AppID, skill.SkillName, hash, bundleMeta),
-		targets: targets, refreshRoots: refreshRoots, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force,
+		targets: targets, refreshRoots: refreshRoots, errors: errs, explicit: bundleMeta.Explicit, force: opts.Force, installedOnly: opts.InstalledOnly,
 	}, nil
 }
 
@@ -181,7 +184,11 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 			report.Conflicts = append(report.Conflicts, withReason(result, "unmanaged"))
 			continue
 		}
-		if reason != "" && reason != "missing" && (refresh || !p.force) {
+		if p.installedOnly && reason == "missing" {
+			report.Skipped = append(report.Skipped, withReason(result, "missing"))
+			continue
+		}
+		if reason != "" && reason != "missing" && (p.installedOnly || refresh || !p.force) {
 			report.Conflicts = append(report.Conflicts, withReason(result, reason))
 			continue
 		}
@@ -192,6 +199,7 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 				continue
 			}
 		}
+		updateReason := "content-changed"
 		if reason == "" && meta.Hash == p.metadata.Hash {
 			var repaired bool
 			repaired, err = repairSkillBundle(p.bundle, target.TargetDir, write, refresh)
@@ -199,6 +207,11 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 			if err == nil && !repaired && !metadataChanged {
 				report.Skipped = append(report.Skipped, withReason(result, "unchanged"))
 				continue
+			}
+			if repaired {
+				updateReason = "repair"
+			} else {
+				updateReason = "metadata-changed"
 			}
 			if err == nil && write {
 				err = writeMetadata(target.TargetDir, p.metadata)
@@ -215,7 +228,7 @@ func (p preparedInstall) run(write bool) (InstallReport, error) {
 		if reason == "missing" {
 			report.Installed = append(report.Installed, result)
 		} else {
-			report.Updated = append(report.Updated, result)
+			report.Updated = append(report.Updated, withReason(result, updateReason))
 		}
 	}
 	return report, nil
@@ -238,7 +251,7 @@ func withReason(result TargetResult, reason string) TargetStatus {
 func emptyInstallReport(errs []map[string]any) InstallReport {
 	return InstallReport{
 		Installed: []TargetResult{},
-		Updated:   []TargetResult{},
+		Updated:   []TargetStatus{},
 		Skipped:   []TargetStatus{},
 		Conflicts: []TargetStatus{},
 		Errors:    reportErrors(errs),

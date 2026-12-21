@@ -199,9 +199,10 @@ pub fn resolve_install_targets(
     scope: Scope,
     skill_name: &str,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
-    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None, None, None)
+    resolve_install_targets_for_lifecycle(options, agents, scope, skill_name, None, None, None, false)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_install_targets_for_lifecycle(
     options: &BaseOptions,
     agents: &AgentSelector,
@@ -210,6 +211,7 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
     app_id: Option<&str>,
     mut refresh_roots: Option<&mut HashMap<PathBuf, PathBuf>>,
     hosts: Option<Vec<Host>>,
+    installed_only: bool,
 ) -> io::Result<(Vec<TargetGroup>, Vec<Value>, Vec<String>)> {
     if !valid_skill_name(skill_name) {
         return Ok((
@@ -232,12 +234,49 @@ pub(crate) fn resolve_install_targets_for_lifecycle(
             "user scope requires an absolute home directory",
         ));
     }
-    let (selected, mut errors) = match agents {
-        AgentSelector::Auto => (detect_from_hosts(&hosts, Some(scope), &home, &cwd), vec![]),
-        _ => resolve_hosts(agents, &hosts),
+    let implicit_scan =
+        installed_only && matches!(agents, AgentSelector::Auto | AgentSelector::All);
+    let (selected, mut errors) = if implicit_scan {
+        (hosts, vec![])
+    } else {
+        match agents {
+            AgentSelector::Auto => (detect_from_hosts(&hosts, Some(scope), &home, &cwd), vec![]),
+            _ => resolve_hosts(agents, &hosts),
+        }
     };
     let mut by_target: BTreeMap<PathBuf, TargetGroup> = BTreeMap::new();
     for host in selected {
+        if implicit_scan {
+            if scope_paths(&host, scope).is_empty() {
+                continue;
+            }
+            let roots = owned_scope_paths(
+                &host,
+                scope,
+                &home,
+                &cwd,
+                skill_name,
+                app_id.unwrap_or_default(),
+                refresh_roots.as_deref_mut(),
+            );
+            if roots.is_empty() {
+                continue;
+            }
+            for root in roots {
+                let target_dir = root.join(skill_name);
+                let group = by_target
+                    .entry(target_dir.clone())
+                    .or_insert_with(|| TargetGroup {
+                        host_ids: Vec::new(),
+                        skill_name: skill_name.to_string(),
+                        target_dir,
+                    });
+                if !group.host_ids.contains(&host.id) {
+                    group.host_ids.push(host.id.clone());
+                }
+            }
+            continue;
+        }
         let roots = match app_id {
             Some(app_id) => lifecycle_scope_paths(
                 &host,
@@ -366,7 +405,7 @@ fn choose_scope_path(
     paths.first().map(|path| expand_host_path(path, home, cwd))
 }
 
-fn lifecycle_scope_paths(
+fn owned_scope_paths(
     host: &Host,
     scope: Scope,
     home: &Path,
@@ -401,6 +440,21 @@ fn lifecycle_scope_paths(
                 }
             }
         }
+    }
+    owned
+}
+
+fn lifecycle_scope_paths(
+    host: &Host,
+    scope: Scope,
+    home: &Path,
+    cwd: &Path,
+    skill_name: &str,
+    app_id: &str,
+    refresh_roots: Option<&mut HashMap<PathBuf, PathBuf>>,
+) -> Vec<PathBuf> {
+    let owned = owned_scope_paths(host, scope, home, cwd, skill_name, app_id, refresh_roots);
+    if !owned.is_empty() {
         return owned;
     }
     choose_scope_path(host, scope, home, cwd, skill_name)

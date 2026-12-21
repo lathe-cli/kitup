@@ -101,6 +101,7 @@ fn dispatch(request: &Value) -> io::Result<Value> {
                 yes: flag(options, "yes"),
                 dry_run: flag(options, "dryRun"),
                 force: flag(options, "force"),
+                installed_only: flag(options, "installedOnly"),
             });
             let (kind, ids) = match parsed.agents {
                 AgentSelector::Auto => ("auto", vec![]),
@@ -111,7 +112,7 @@ fn dispatch(request: &Value) -> io::Result<Value> {
                 "scope": if parsed.scope == Scope::User { "user" } else { "project" },
                 "scopeSet": parsed.scope_set, "agentKind": kind, "agentIds": ids,
                 "yes": parsed.yes, "dryRun": parsed.dry_run,
-                "force": parsed.force, "errors": parsed.errors,
+                "force": parsed.force, "installedOnly": parsed.installed_only, "errors": parsed.errors,
             }})
         }
         "resolve-install-selection" => {
@@ -159,6 +160,7 @@ fn dispatch(request: &Value) -> io::Result<Value> {
                 scope,
                 agents,
                 force: flag(options, "force"),
+                installed_only: flag(options, "installedOnly"),
             };
             match operation {
                 "run-install-workflow" => {
@@ -309,6 +311,7 @@ fn include_dir_bundle_installs_embedded_tree() {
         scope: Scope::User,
         agents: AgentSelector::Explicit(vec!["codex".into()]),
         force: false,
+        installed_only: false,
     })
     .unwrap();
     let target = home.join(".agents/skills/basic");
